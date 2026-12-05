@@ -1,2 +1,11 @@
-// Game engine will be implemented in Phase 6.
-export {};
+export { cardEquals, compareByRank, compareCards, sortHand, rankIndex } from "./card-utils.js";
+export { createDeck, shuffleDeck } from "./deck.js";
+export { calculateBidValue, validateBidCards } from "./bid.js";
+export { determineTrump, dealCards, startDeal } from "./deal.js";
+export { getNextPremiumBidder, processPremiumCall } from "./premium.js";
+export type { PremiumCallResult } from "./premium.js";
+export { getLegalPlays, getTrickWinner, playCard } from "./trick.js";
+export { scoreDeal } from "./scoring.js";
+export { createGame, beginDeal, applyAction, finishDeal, checkGameEnd } from "./game.js";
+export type { ActionResult } from "./game.js";
+export { toPlayerView } from "./view.js";

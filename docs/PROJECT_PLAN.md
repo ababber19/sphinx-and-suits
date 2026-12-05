@@ -128,11 +128,39 @@ Defined all shared TypeScript types, interfaces, and game-rule constants in `pac
 - `SuccessCount = 0 | 1 | 2 | 3` used as key type for `CONTRACT_BONUSES` and `TRUMP_BY_SUCCESS_COUNT` — prevents out-of-range lookups
 - `playerCount` typed as literal `3` (via `PlayerCount`) — will widen to `2 | 3 | 4` when player-count variants land
 
+### Phase 6: Game Engine ✅
+
+**Output:** `packages/game-engine/src/` (9 source files + test helpers, 9 test files, 157 tests)
+
+Implemented the complete game engine as pure stateless TypeScript functions. Every rule in `rules.md` is covered and tested. The engine is the shared source of truth imported by the client, server, and bot. Architecture was researched against 8 open-source TypeScript card game engines (boardgame.io, Hanabi-Live, skat-online, Swick, doppelkopf, cards-ts, 1k/Thousand, Vinto).
+
+**File layout:**
+- `card-utils.ts` — `cardEquals`, `compareCards`, `sortHand`, `rankIndex`
+- `deck.ts` — `createDeck`, `shuffleDeck` (Fisher-Yates with injectable RNG)
+- `bid.ts` — `calculateBidValue`, `validateBidCards`
+- `deal.ts` — `startDeal`, `determineTrump`, `dealCards`
+- `premium.ts` — `processPremiumCall`, `getNextPremiumBidder`
+- `trick.ts` — `getLegalPlays`, `getTrickWinner`, `playCard`
+- `scoring.ts` — `scoreDeal`
+- `game.ts` — `createGame`, `applyAction`, `beginDeal`, `finishDeal`, `checkGameEnd`
+- `view.ts` — `toPlayerView` (GameState → PlayerView hidden-info projection)
+- `test-helpers.ts` — `c("Ah")` card shorthand, `createTestState()` factory, `seededRng()`
+
+**Key design decisions:**
+- Pure functions with spread-based immutability — no classes, no Immer, no mutation
+- Single entry point `applyAction(state, action) → { valid, state } | { valid, reason }` switching on `action.type`, delegating to phase-specific handlers
+- Dual validation: `getLegalPlays()` for UI/bot card enumeration, plus validation inside each action handler for server-side rejection
+- Injectable RNG for shuffle — `shuffleDeck(deck, rng?)` with Fisher-Yates; tests use `seededRng()` for determinism
+- Scoring pauses at `"scoring"` phase — the caller must explicitly call `finishDeal()` then `checkGameEnd()`, letting the client observe bid revelations before advancing
+- Bid cards preserved in `DealResult` — `DealScoreEntry` includes `bid` and `bidCards` for successful players (null for failed)
+- Tiebreaker logic restricted to originally-tied players, not all players
+- Reveal cannot overcall a prior Reveal — only the first Reveal stands
+- Files organized by concern (deck, bid, tricks, scoring), not by game phase
+
+**Type changes from Phase 5:**
+- `DealScoreEntry` gained `bid: BidValue | null` and `bidCards: [Card, Card, Card] | null` fields to preserve scoring history
+
 ## Remaining Phases
-
-### Phase 6: Game Engine
-
-**Goal:** Implement the core game logic in `packages/game-engine`. Pure stateless TypeScript functions — no UI, no networking. Every rule in `rules.md` must be covered and tested. This package is the shared source of truth imported by the client, server, and bot.
 
 ### Phase 7: Bot Engine
 

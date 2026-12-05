@@ -1,5 +1,6 @@
 import type { PlayerId } from "./player.js";
-import type { PremiumBidState, Trump } from "./play.js";
+import type { Card } from "./card.js";
+import type { BidValue, PremiumBidState, Trump } from "./play.js";
 
 export interface DealScoreEntry {
   playerId: PlayerId;
@@ -9,6 +10,8 @@ export interface DealScoreEntry {
   premiumBonus: number;
   totalDealScore: number;
   succeeded: boolean;
+  bid: BidValue | null;
+  bidCards: [Card, Card, Card] | null;
 }
 
 export interface DealResult {
