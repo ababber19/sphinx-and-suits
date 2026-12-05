@@ -1,0 +1,30 @@
+{
+  "name": "@ninety-nine/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist .turbo *.tsbuildinfo",
+    "lint": "eslint src/"
+  },
+  "dependencies": {
+    "@ninety-nine/bot": "workspace:*",
+    "@ninety-nine/game-engine": "workspace:*",
+    "@ninety-nine/types": "workspace:*",
+    "motion": "15.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "6.0.3",
+    "vite": "^8.4.1"
+  }
+}
