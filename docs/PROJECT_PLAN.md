@@ -73,15 +73,62 @@ TypeScript everywhere in a Turborepo monorepo with pnpm workspaces. The shared g
 - Docker Compose + PostgreSQL from day one for a smooth production deployment path
 - Neural network upgrade path documented but does not influence current stack (training is offline Python, inference is client-side ONNX.js/TF.js)
 
+### Phase 4: Repository Setup ✅
+
+**Output:** Monorepo skeleton (commit `ffa71d7`)
+
+Scaffolded the full Turborepo monorepo with all packages (`packages/types`, `packages/game-engine`, `packages/bot`), apps (`apps/web`, `apps/server`), Docker Compose, TypeScript configs, ESLint, and Prettier. No game logic — just the project skeleton. All three checks pass: `pnpm build`, `pnpm lint`, `pnpm typecheck`.
+
+**Package layout:**
+- `packages/types` — shared TypeScript types (no dependencies)
+- `packages/game-engine` — game logic (depends on types)
+- `packages/bot` — AI opponent (depends on game-engine + types)
+- `apps/web` — React + Vite SPA (depends on all three packages)
+- `apps/server` — Node.js + Socket.IO (depends on game-engine + types)
+
+**Dependency versions (as of 2026-12-05):**
+- TypeScript 6.0.3, ESLint 10, Prettier 3
+- React 19, Vite 8, Vitest 5, motion 15 (renamed from framer-motion), Zustand 5
+- Socket.IO 4, tsx 4
+- Docker Compose: PostgreSQL 17-alpine, Redis 7-alpine
+
+**Notes:**
+- `@ninety-nine` is used as the npm scope placeholder. Easy to rename later via find-and-replace.
+- TypeScript pinned to 6.0.3 because `typescript-eslint` does not yet support TS 7.0.
+- `framer-motion` has been renamed to `motion` on npm. The project uses the new package name.
+- Docs moved from project root into `docs/`.
+
+### Phase 5: Types ✅
+
+**Output:** `packages/types/src/` (8 domain files + barrel index)
+
+Defined all shared TypeScript types, interfaces, and game-rule constants in `packages/types`. Every type needed by the game engine, bot, client, and server is exported from a single barrel `index.ts`. Design validated against 7 open-source TypeScript card game repos (Swick, durak-multiplayer, bridge-tools, doppelkopf, skaat, cards-ts, 1k) and game frameworks (boardgame.io, Colyseus, Game Park).
+
+**File layout:**
+- `card.ts` — `Suit`, `Rank`, `Card`, card constants (`SUITS`, `RANKS`, `SUIT_BID_VALUES`, deck/hand sizes)
+- `player.ts` — `PlayerId`, `PlayerInfo`, `BotPlayerInfo`, `BotDifficulty`, `PlayerCount`
+- `game.ts` — `GamePhase`, `GameMode`, `GameModeConfig` (discriminated union), `VariantId`, `VariantConfig`, `GameConfig`, `SuccessCount`, `TRUMP_BY_SUCCESS_COUNT`
+- `play.ts` — `BidValue` (0–9 literal union), `PremiumBidCall`, `PremiumBidState` (discriminated union), `BidSelection`, `Trump`, `TrickCard`, `Trick`
+- `scoring.ts` — `DealScoreEntry`, `DealResult`, `CONTRACT_BONUSES`, `PREMIUM_BONUSES`
+- `state.ts` — `PlayerHandState`, `DealState`, `GameState` (full server-authoritative state)
+- `view.ts` — `OpponentView`, `PlayerView` (hidden-info-removed client projection)
+- `action.ts` — `SelectBidCardsAction`, `MakePremiumCallAction`, `PlayCardAction`, `PlayerAction` (discriminated union)
+- `index.ts` — barrel re-exports
+
+**Key design decisions:**
+- `as const` arrays + derived string literal unions for `Suit` and `Rank` — modern consensus, serializes cleanly over JSON
+- Plain `Card` interface — utility/comparison functions go in the game engine, not on the type
+- Flat `GameState` with a `phase` field, not discriminated unions per phase — matches boardgame.io, Hanabi-Live, and all surveyed card games
+- Separate `PlayerView` type for client-side hidden information — `toPlayerView(state, playerId)` will be implemented in Phase 6
+- `PlayerAction` discriminated union — enables exhaustive `switch`/`case` in the game engine reducer
+- `DealState.phase` uses `Exclude<GamePhase, "lobby" | "gameOver">` to prevent impossible states
+- Game-rule constants (scoring tables, trump mapping, suit bid values) live in the types package since all consumers need them
+- `bidCards` typed as `[Card, Card, Card] | null` tuple throughout — enforces exactly 3 cards at the type level
+- `PremiumBidState` is a discriminated union — prevents impossible field combinations (e.g., holder without type)
+- `SuccessCount = 0 | 1 | 2 | 3` used as key type for `CONTRACT_BONUSES` and `TRUMP_BY_SUCCESS_COUNT` — prevents out-of-range lookups
+- `playerCount` typed as literal `3` (via `PlayerCount`) — will widen to `2 | 3 | 4` when player-count variants land
+
 ## Remaining Phases
-
-### Phase 4: Repository Setup
-
-**Goal:** Scaffold the Turborepo monorepo with all packages, Docker Compose, TypeScript configs, and development tooling. No game logic — just the project skeleton that everything builds on. See `tech-stack.md` for the package layout and tooling choices.
-
-### Phase 5: Types
-
-**Goal:** Define all shared TypeScript types and interfaces in `packages/types`. Card, Suit, Rank, GameState, Bid, Trick, Score, GamePhase, GameMode, Variant, and everything else needed by the game engine, bot, client, and server. See `rules.md` for the domain model.
 
 ### Phase 6: Game Engine
 
