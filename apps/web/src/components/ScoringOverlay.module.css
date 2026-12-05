@@ -1,0 +1,172 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.7);
+  z-index: 10;
+}
+
+.panel {
+  background: var(--bg-secondary);
+  border: 1px solid var(--bg-surface);
+  border-radius: 8px;
+  padding: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 360px;
+  max-width: 600px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.title {
+  font-size: var(--font-size-lg);
+  color: var(--accent-gold);
+  font-weight: 700;
+  text-align: center;
+}
+
+.gameOverTitle {
+  font-size: var(--font-size-xl);
+  color: var(--accent-gold);
+  font-weight: 700;
+  text-align: center;
+}
+
+.playerCards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.playerCard {
+  border: 1px solid var(--bg-surface);
+  border-radius: 6px;
+  padding: var(--space-sm) var(--space-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.playerCard.succeeded {
+  border-color: var(--accent-gold);
+  background: rgba(212, 168, 83, 0.08);
+}
+
+.playerCard.failed {
+  opacity: 0.6;
+}
+
+.playerHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.playerName {
+  font-weight: 600;
+  font-size: var(--font-size-base);
+  color: var(--text-primary);
+}
+
+.succeeded .playerName {
+  color: var(--accent-gold);
+}
+
+.resultBadge {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.succeeded .resultBadge {
+  color: var(--accent-gold);
+  background: rgba(212, 168, 83, 0.15);
+}
+
+.failed .resultBadge {
+  color: var(--text-secondary);
+  background: rgba(136, 136, 160, 0.15);
+}
+
+.statRow {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--font-size-sm);
+}
+
+.statLabel {
+  color: var(--text-secondary);
+}
+
+.statValue {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+}
+
+.bonusValue {
+  color: var(--accent-gold);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.totalRow {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--font-size-sm);
+  border-top: 1px solid var(--bg-surface);
+  padding-top: var(--space-xs);
+  margin-top: var(--space-xs);
+}
+
+.totalValue {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.cumulativeRow {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--font-size-sm);
+}
+
+.cumulativeValue {
+  color: var(--accent-gold);
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.winnerText {
+  text-align: center;
+  color: var(--text-primary);
+  font-size: var(--font-size-lg);
+}
+
+.actions {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-sm);
+}
+
+.continueButton {
+  padding: var(--space-sm) var(--space-xl);
+  border: 1px solid var(--accent-gold);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--accent-gold);
+  font-size: var(--font-size-base);
+  font-family: var(--font-stack);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.continueButton:hover {
+  background: var(--accent-gold);
+  color: var(--bg-primary);
+}

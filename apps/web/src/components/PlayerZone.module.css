@@ -1,0 +1,83 @@
+.zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-xs);
+  max-width: 100%;
+  min-width: 0;
+}
+
+.handRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  max-width: 100%;
+}
+
+.info {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: var(--font-size-sm);
+}
+
+.name {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.active .name {
+  color: var(--accent-gold);
+}
+
+.score {
+  color: var(--text-secondary);
+}
+
+.dealer {
+  color: var(--accent-gold-dim);
+  font-size: var(--font-size-sm);
+}
+
+.bid {
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.tricks {
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.bidCards {
+  --card-width: calc(var(--card-width-down) * 0.9);
+  opacity: 0.85;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+  transform-origin: center bottom;
+}
+
+.bidCards:hover {
+  transform: scale(1.6);
+  opacity: 1;
+  z-index: 10;
+  position: relative;
+}
+
+.wonTricks {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.trickPile {
+  display: flex;
+}
+
+.trickPile > * {
+  width: calc(var(--card-width-down) * 0.6);
+}
+
+.trickPile > * + * {
+  margin-left: calc(var(--card-width-down) * -0.45);
+}

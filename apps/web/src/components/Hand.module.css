@@ -1,0 +1,26 @@
+.hand {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  padding: var(--space-xs) 0;
+  max-width: 100%;
+  overflow: clip;
+  overflow-clip-margin: 20px;
+}
+
+.hand > * {
+  width: var(--card-width);
+  flex-shrink: 1;
+}
+
+.hand > * + * {
+  margin-left: calc(var(--card-width) * var(--card-overlap));
+}
+
+.faceDown > * {
+  width: var(--card-width-down);
+}
+
+.faceDown > * + * {
+  margin-left: calc(var(--card-width-down) * var(--card-overlap-down));
+}

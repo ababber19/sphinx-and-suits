@@ -1,0 +1,35 @@
+.panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--bg-secondary);
+  border-radius: 6px;
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+}
+
+.label {
+  color: var(--text-secondary);
+  margin-right: var(--space-xs);
+}
+
+.callButton {
+  padding: var(--space-xs) var(--space-md);
+  border: 1px solid var(--accent-gold);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--accent-gold);
+  font-size: var(--font-size-sm);
+  font-family: var(--font-stack);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+  text-transform: capitalize;
+}
+
+.callButton:hover {
+  background: var(--accent-gold);
+  color: var(--bg-primary);
+}

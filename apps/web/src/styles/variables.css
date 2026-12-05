@@ -1,0 +1,55 @@
+/**
+ * Design tokens for the game UI.
+ * Dark + gold palette — rich and enigmatic, not literal Egyptian.
+ */
+:root {
+  /* Backgrounds */
+  --bg-primary: #1a1a2e;
+  --bg-secondary: #16213e;
+  --bg-surface: #0f3460;
+
+  /* Accent */
+  --accent-gold: #d4a853;
+  --accent-gold-dim: #a07830;
+
+  /* Text */
+  --text-primary: #e8e8e8;
+  --text-secondary: #8888a0;
+
+  /* Cards — mobile-first, scaled up at wider breakpoints */
+  --card-width: clamp(56px, 18vw, 75px);
+  --card-width-down: clamp(38px, 10vw, 50px);
+  --card-overlap: -38%;
+  --card-overlap-down: -55%;
+  --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  --card-radius: 8px;
+
+  /* Spacing */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+
+  /* Typography */
+  --font-stack: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --font-size-sm: 0.75rem;
+  --font-size-base: 0.875rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.5rem;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --card-width: clamp(85px, 9vw, 120px);
+    --card-width-down: clamp(52px, 5.5vw, 72px);
+  }
+}
+
+@media (min-width: 1200px) {
+  :root {
+    --card-width: clamp(100px, 8vw, 140px);
+    --card-width-down: clamp(60px, 4.5vw, 84px);
+  }
+}

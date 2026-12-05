@@ -1,0 +1,52 @@
+.panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--bg-secondary);
+  border-radius: 6px;
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+}
+
+.info {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.count {
+  color: var(--text-secondary);
+}
+
+.bidValue {
+  color: var(--accent-gold);
+  font-weight: 600;
+  font-family: var(--font-mono);
+}
+
+.confirmButton {
+  padding: var(--space-xs) var(--space-md);
+  border: 1px solid var(--accent-gold);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--accent-gold);
+  font-size: var(--font-size-sm);
+  font-family: var(--font-stack);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.confirmButton:hover:not(:disabled) {
+  background: var(--accent-gold);
+  color: var(--bg-primary);
+}
+
+.confirmButton:disabled {
+  border-color: var(--text-secondary);
+  color: var(--text-secondary);
+  cursor: not-allowed;
+  opacity: 0.5;
+}
