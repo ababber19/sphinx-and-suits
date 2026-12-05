@@ -1,4 +1,7 @@
 {
   "extends": "./tsconfig.json",
-  "exclude": ["**/*.test.ts", "**/test-helpers.ts"]
+  "compilerOptions": {
+    "rootDir": "./src"
+  },
+  "include": ["src"]
 }

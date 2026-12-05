@@ -1,16 +1,17 @@
 import { describe, it, expect } from "vitest";
-import { determineTrump, dealCards, startDeal } from "./deal.js";
+import { determineTrump, dealCards, startRound } from "../src/round.js";
 import { createGameState, seededRng } from "./test-helpers.js";
-import type { DealResult } from "@ninety-nine/types";
+import type { RoundResult } from "@ninety-nine/types";
 import { CARDS_PER_HAND } from "@ninety-nine/types";
 
-function makeDealResult(successCount: number): DealResult {
+function makeRoundResult(successCount: number): RoundResult {
   return {
-    dealNumber: 1,
+    roundNumber: 1,
     scores: [],
     successCount,
     trump: null,
     premiumBid: { holder: null, type: null },
+    tricks: [],
   };
 }
 
@@ -20,23 +21,23 @@ describe("determineTrump", () => {
   });
 
   it("returns diamonds when 0 players succeeded last deal", () => {
-    expect(determineTrump([makeDealResult(0)])).toBe("diamonds");
+    expect(determineTrump([makeRoundResult(0)])).toBe("diamonds");
   });
 
   it("returns spades when 1 player succeeded", () => {
-    expect(determineTrump([makeDealResult(1)])).toBe("spades");
+    expect(determineTrump([makeRoundResult(1)])).toBe("spades");
   });
 
   it("returns hearts when 2 players succeeded", () => {
-    expect(determineTrump([makeDealResult(2)])).toBe("hearts");
+    expect(determineTrump([makeRoundResult(2)])).toBe("hearts");
   });
 
   it("returns clubs when 3 players succeeded", () => {
-    expect(determineTrump([makeDealResult(3)])).toBe("clubs");
+    expect(determineTrump([makeRoundResult(3)])).toBe("clubs");
   });
 
   it("uses the most recent deal result", () => {
-    expect(determineTrump([makeDealResult(0), makeDealResult(3)])).toBe("clubs");
+    expect(determineTrump([makeRoundResult(0), makeRoundResult(3)])).toBe("clubs");
   });
 });
 
@@ -73,49 +74,49 @@ describe("dealCards", () => {
   });
 });
 
-describe("startDeal", () => {
+describe("startRound", () => {
   it("creates the first deal with no trump", () => {
     const state = createGameState({ phase: "dealing" });
-    const next = startDeal(state);
-    expect(next.currentDeal).not.toBeNull();
-    expect(next.currentDeal!.trump).toBeNull();
-    expect(next.currentDeal!.dealNumber).toBe(1);
+    const next = startRound(state);
+    expect(next.currentRound).not.toBeNull();
+    expect(next.currentRound!.trump).toBeNull();
+    expect(next.currentRound!.roundNumber).toBe(1);
   });
 
   it("rotates dealer each deal", () => {
     const state = createGameState({
       phase: "dealing",
-      dealHistory: [makeDealResult(1)],
+      roundHistory: [makeRoundResult(1)],
     });
-    const next = startDeal(state);
-    expect(next.currentDeal!.dealerIndex).toBe(1);
+    const next = startRound(state);
+    expect(next.currentRound!.dealerIndex).toBe(1);
   });
 
   it("sets phase to bidding", () => {
     const state = createGameState({ phase: "dealing" });
-    const next = startDeal(state);
-    expect(next.currentDeal!.phase).toBe("bidding");
+    const next = startRound(state);
+    expect(next.currentRound!.phase).toBe("bidding");
   });
 
   it("sets turnIndex to player left of dealer", () => {
     const state = createGameState({ phase: "dealing" });
-    const next = startDeal(state);
-    expect(next.currentDeal!.turnIndex).toBe(1);
+    const next = startRound(state);
+    expect(next.currentRound!.turnIndex).toBe(1);
   });
 
   it("dealer rotation wraps past player count", () => {
     const state2 = createGameState({
       phase: "dealing",
-      dealHistory: [makeDealResult(1), makeDealResult(2)],
+      roundHistory: [makeRoundResult(1), makeRoundResult(2)],
     });
-    const next2 = startDeal(state2);
-    expect(next2.currentDeal!.dealerIndex).toBe(2);
+    const next2 = startRound(state2);
+    expect(next2.currentRound!.dealerIndex).toBe(2);
 
     const state3 = createGameState({
       phase: "dealing",
-      dealHistory: [makeDealResult(1), makeDealResult(2), makeDealResult(0)],
+      roundHistory: [makeRoundResult(1), makeRoundResult(2), makeRoundResult(0)],
     });
-    const next3 = startDeal(state3);
-    expect(next3.currentDeal!.dealerIndex).toBe(0);
+    const next3 = startRound(state3);
+    expect(next3.currentRound!.dealerIndex).toBe(0);
   });
 });

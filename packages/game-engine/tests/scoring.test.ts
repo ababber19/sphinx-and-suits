@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { scoreDeal } from "./scoring.js";
-import { createDealState, createPlayerHandState, c, cards } from "./test-helpers.js";
-import type { Card, DealState } from "@ninety-nine/types";
+import { scoreRound } from "../src/scoring.js";
+import { createRoundState, createPlayerHandState, c, cards } from "./test-helpers.js";
+import type { Card, RoundState } from "@ninety-nine/types";
 
-function scoringDeal(overrides: Partial<DealState> = {}): DealState {
-  return createDealState({
+function scoringDeal(overrides: Partial<RoundState> = {}): RoundState {
+  return createRoundState({
     phase: "scoring",
     players: [
       createPlayerHandState("p1", { bid: 3, tricksWon: 3 }),
@@ -18,10 +18,10 @@ function scoringDeal(overrides: Partial<DealState> = {}): DealState {
 describe("scoreDeal", () => {
   describe("trick points", () => {
     it("awards 1 point per trick won", () => {
-      const result = scoreDeal(scoringDeal());
-      expect(result.scores.find((s) => s.playerId === "p1")!.trickPoints).toBe(3);
-      expect(result.scores.find((s) => s.playerId === "p2")!.trickPoints).toBe(4);
-      expect(result.scores.find((s) => s.playerId === "p3")!.trickPoints).toBe(2);
+      const result = scoreRound(scoringDeal());
+      expect(result.scores.find((s) => s.playerId === "p1")!.tricksWon).toBe(3);
+      expect(result.scores.find((s) => s.playerId === "p2")!.tricksWon).toBe(4);
+      expect(result.scores.find((s) => s.playerId === "p3")!.tricksWon).toBe(2);
     });
 
     it("awards trick points even to players who failed", () => {
@@ -32,14 +32,14 @@ describe("scoreDeal", () => {
           createPlayerHandState("p3", { bid: 2, tricksWon: 2 }),
         ],
       });
-      const result = scoreDeal(deal);
-      expect(result.scores.find((s) => s.playerId === "p1")!.trickPoints).toBe(5);
+      const result = scoreRound(deal);
+      expect(result.scores.find((s) => s.playerId === "p1")!.tricksWon).toBe(5);
     });
   });
 
   describe("contract bonus", () => {
     it("awards 10 each when all 3 succeed", () => {
-      const result = scoreDeal(scoringDeal());
+      const result = scoreRound(scoringDeal());
       expect(result.successCount).toBe(3);
       for (const score of result.scores) {
         expect(score.contractBonus).toBe(10);
@@ -55,7 +55,7 @@ describe("scoreDeal", () => {
           createPlayerHandState("p3", { bid: 2, tricksWon: 2 }),
         ],
       });
-      const result = scoreDeal(deal);
+      const result = scoreRound(deal);
       expect(result.successCount).toBe(2);
       expect(result.scores.find((s) => s.playerId === "p1")!.contractBonus).toBe(20);
       expect(result.scores.find((s) => s.playerId === "p2")!.contractBonus).toBe(0);
@@ -70,7 +70,7 @@ describe("scoreDeal", () => {
           createPlayerHandState("p3", { bid: 2, tricksWon: 1 }),
         ],
       });
-      const result = scoreDeal(deal);
+      const result = scoreRound(deal);
       expect(result.successCount).toBe(1);
       expect(result.scores.find((s) => s.playerId === "p1")!.contractBonus).toBe(30);
     });
@@ -83,7 +83,7 @@ describe("scoreDeal", () => {
           createPlayerHandState("p3", { bid: 2, tricksWon: 2 }),
         ],
       });
-      const result = scoreDeal(deal);
+      const result = scoreRound(deal);
       expect(result.successCount).toBe(1);
       expect(result.scores.find((s) => s.playerId === "p1")!.contractBonus).toBe(0);
       expect(result.scores.find((s) => s.playerId === "p2")!.contractBonus).toBe(0);
@@ -98,7 +98,7 @@ describe("scoreDeal", () => {
           createPlayerHandState("p3", { bid: 2, tricksWon: 3 }),
         ],
       });
-      const result = scoreDeal(deal);
+      const result = scoreRound(deal);
       expect(result.successCount).toBe(0);
       for (const score of result.scores) {
         expect(score.contractBonus).toBe(0);
@@ -112,7 +112,7 @@ describe("scoreDeal", () => {
       const deal = scoringDeal({
         premiumBid: { holder: "p1", type: "declare" },
       });
-      const result = scoreDeal(deal);
+      const result = scoreRound(deal);
       expect(result.scores.find((s) => s.playerId === "p1")!.premiumBonus).toBe(30);
       expect(result.scores.find((s) => s.playerId === "p2")!.premiumBonus).toBe(0);
       expect(result.scores.find((s) => s.playerId === "p3")!.premiumBonus).toBe(0);
@@ -127,7 +127,7 @@ describe("scoreDeal", () => {
           createPlayerHandState("p3", { bid: 2, tricksWon: 2 }),
         ],
       });
-      const result = scoreDeal(deal);
+      const result = scoreRound(deal);
       expect(result.scores.find((s) => s.playerId === "p1")!.premiumBonus).toBe(0);
       expect(result.scores.find((s) => s.playerId === "p2")!.premiumBonus).toBe(30);
       expect(result.scores.find((s) => s.playerId === "p3")!.premiumBonus).toBe(30);
@@ -137,7 +137,7 @@ describe("scoreDeal", () => {
       const deal = scoringDeal({
         premiumBid: { holder: "p1", type: "reveal" },
       });
-      const result = scoreDeal(deal);
+      const result = scoreRound(deal);
       expect(result.scores.find((s) => s.playerId === "p1")!.premiumBonus).toBe(60);
     });
 
@@ -150,7 +150,7 @@ describe("scoreDeal", () => {
           createPlayerHandState("p3", { bid: 2, tricksWon: 2 }),
         ],
       });
-      const result = scoreDeal(deal);
+      const result = scoreRound(deal);
       expect(result.scores.find((s) => s.playerId === "p2")!.premiumBonus).toBe(60);
       expect(result.scores.find((s) => s.playerId === "p3")!.premiumBonus).toBe(60);
     });
@@ -164,13 +164,13 @@ describe("scoreDeal", () => {
           createPlayerHandState("p3", { bid: 2, tricksWon: 2 }),
         ],
       });
-      const result = scoreDeal(deal);
+      const result = scoreRound(deal);
       expect(result.scores.find((s) => s.playerId === "p2")!.premiumBonus).toBe(30);
       expect(result.scores.find((s) => s.playerId === "p3")!.premiumBonus).toBe(30);
     });
 
     it("no premium bonus when no premium bid", () => {
-      const result = scoreDeal(scoringDeal());
+      const result = scoreRound(scoringDeal());
       for (const score of result.scores) {
         expect(score.premiumBonus).toBe(0);
       }
@@ -182,9 +182,9 @@ describe("scoreDeal", () => {
       const deal = scoringDeal({
         premiumBid: { holder: "p1", type: "reveal" },
       });
-      const result = scoreDeal(deal);
+      const result = scoreRound(deal);
       const p1 = result.scores.find((s) => s.playerId === "p1")!;
-      expect(p1.totalDealScore).toBe(3 + 10 + 60);
+      expect(p1.totalRoundScore).toBe(3 + 10 + 60);
     });
 
     it("maximum score: 9 tricks + sole success (30) + reveal (60) = 99", () => {
@@ -196,10 +196,10 @@ describe("scoreDeal", () => {
           createPlayerHandState("p3", { bid: 1, tricksWon: 0 }),
         ],
       });
-      const result = scoreDeal(deal);
+      const result = scoreRound(deal);
       expect(result.successCount).toBe(1);
       const p1 = result.scores.find((s) => s.playerId === "p1")!;
-      expect(p1.totalDealScore).toBe(99);
+      expect(p1.totalRoundScore).toBe(99);
     });
 
     it("minimum score: 0 tricks, failed, no premium = 0", () => {
@@ -210,9 +210,9 @@ describe("scoreDeal", () => {
           createPlayerHandState("p3", { bid: 4, tricksWon: 4 }),
         ],
       });
-      const result = scoreDeal(deal);
+      const result = scoreRound(deal);
       const p1 = result.scores.find((s) => s.playerId === "p1")!;
-      expect(p1.totalDealScore).toBe(0);
+      expect(p1.totalRoundScore).toBe(0);
     });
   });
 
@@ -229,7 +229,7 @@ describe("scoreDeal", () => {
           createPlayerHandState("p3", { bid: 2, tricksWon: 2, bidCards: bidCardsP3 }),
         ],
       });
-      const result = scoreDeal(deal);
+      const result = scoreRound(deal);
       expect(result.scores.find((s) => s.playerId === "p1")!.bid).toBe(3);
       expect(result.scores.find((s) => s.playerId === "p2")!.bid).toBe(4);
       expect(result.scores.find((s) => s.playerId === "p3")!.bid).toBe(2);
@@ -243,12 +243,12 @@ describe("scoreDeal", () => {
           createPlayerHandState("p3", { bid: 2, tricksWon: 2, bidCards: bidCardsP3 }),
         ],
       });
-      const result = scoreDeal(deal);
+      const result = scoreRound(deal);
       expect(result.scores.find((s) => s.playerId === "p1")!.bidCards).toEqual(bidCardsP1);
       expect(result.scores.find((s) => s.playerId === "p3")!.bidCards).toEqual(bidCardsP3);
     });
 
-    it("hides bidCards for failed players", () => {
+    it("stores bidCards for all players including failed", () => {
       const deal = scoringDeal({
         players: [
           createPlayerHandState("p1", { bid: 3, tricksWon: 3, bidCards: bidCardsP1 }),
@@ -256,11 +256,13 @@ describe("scoreDeal", () => {
           createPlayerHandState("p3", { bid: 2, tricksWon: 2, bidCards: bidCardsP3 }),
         ],
       });
-      const result = scoreDeal(deal);
-      expect(result.scores.find((s) => s.playerId === "p2")!.bidCards).toBeNull();
+      const result = scoreRound(deal);
+      expect(result.scores.find((s) => s.playerId === "p1")!.bidCards).toEqual(bidCardsP1);
+      expect(result.scores.find((s) => s.playerId === "p2")!.bidCards).toEqual(bidCardsP2);
+      expect(result.scores.find((s) => s.playerId === "p3")!.bidCards).toEqual(bidCardsP3);
     });
 
-    it("sets bidCards null for all when no one succeeds", () => {
+    it("stores bidCards for all when no one succeeds", () => {
       const deal = scoringDeal({
         players: [
           createPlayerHandState("p1", { bid: 3, tricksWon: 4, bidCards: bidCardsP1 }),
@@ -268,10 +270,10 @@ describe("scoreDeal", () => {
           createPlayerHandState("p3", { bid: 2, tricksWon: 3, bidCards: bidCardsP3 }),
         ],
       });
-      const result = scoreDeal(deal);
-      for (const score of result.scores) {
-        expect(score.bidCards).toBeNull();
-      }
+      const result = scoreRound(deal);
+      expect(result.scores.find((s) => s.playerId === "p1")!.bidCards).toEqual(bidCardsP1);
+      expect(result.scores.find((s) => s.playerId === "p2")!.bidCards).toEqual(bidCardsP2);
+      expect(result.scores.find((s) => s.playerId === "p3")!.bidCards).toEqual(bidCardsP3);
     });
   });
 });

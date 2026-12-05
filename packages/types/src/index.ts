@@ -1,5 +1,5 @@
 export type { Suit, Rank, Card } from "./card.js";
-export { SUITS, RANKS, SUIT_BID_VALUES, DECK_SIZE, CARDS_PER_HAND, BID_CARD_COUNT, PLAYING_HAND_SIZE, TRICKS_PER_DEAL } from "./card.js";
+export { SUITS, RANKS, SUIT_BID_VALUES, DECK_SIZE, CARDS_PER_HAND, BID_CARD_COUNT, PLAYING_HAND_SIZE, TRICKS_PER_ROUND } from "./card.js";
 
 export type { PlayerId, PlayerInfo, BotPlayerInfo, BotDifficulty, PlayerCount } from "./player.js";
 export { PLAYER_COUNT } from "./player.js";
@@ -28,10 +28,10 @@ export type {
   Trick,
 } from "./play.js";
 
-export type { DealScoreEntry, DealResult } from "./scoring.js";
+export type { RoundScoreEntry, RoundResult } from "./scoring.js";
 export { CONTRACT_BONUSES, PREMIUM_BONUSES } from "./scoring.js";
 
-export type { PlayerHandState, DealState, GameState } from "./state.js";
+export type { PlayerHandState, RoundState, GameState, RoundActionResult } from "./state.js";
 
 export type { OpponentView, PlayerView } from "./view.js";
 

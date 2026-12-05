@@ -1,3 +1,10 @@
+/**
+ * In-play types for a single deal: bids, premium bids, trump, and tricks.
+ * PremiumBidState is a discriminated union — holder and type are always both present or both null.
+ * Trump is null on the first deal of a game (no trump suit).
+ * @module
+ */
+
 import type { Card, Suit } from "./card.js";
 import type { PlayerId } from "./player.js";
 

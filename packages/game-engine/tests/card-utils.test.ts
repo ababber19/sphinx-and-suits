@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cardEquals, compareByRank, compareCards, sortHand, rankIndex } from "./card-utils.js";
+import { cardEquals, compareByRank, compareCards, sortHand, rankIndex } from "../src/card-utils.js";
 import { c, cards } from "./test-helpers.js";
 
 describe("rankIndex", () => {

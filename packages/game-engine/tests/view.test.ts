@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { toPlayerView } from "./view.js";
+import { toPlayerView } from "../src/view.js";
 import {
   createGameState,
-  createDealState,
+  createRoundState,
   createPlayerHandState,
   createPlayers,
   cards,
@@ -13,7 +13,7 @@ function viewState() {
   return createGameState({
     phase: "playing",
     players: createPlayers(),
-    currentDeal: createDealState({
+    currentRound: createRoundState({
       phase: "playing",
       dealerIndex: 0,
       trump: "spades",
@@ -79,7 +79,7 @@ describe("toPlayerView", () => {
 
   it("reveals hand for a Reveal premium bid", () => {
     const state = viewState();
-    state.currentDeal!.premiumBid = { holder: "p2", type: "reveal" };
+    state.currentRound!.premiumBid = { holder: "p2", type: "reveal" };
     const view = toPlayerView(state, "p1");
     const p2View = view.opponents.find((o) => o.playerId === "p2")!;
     expect(p2View.hand).toHaveLength(9);
@@ -109,9 +109,9 @@ describe("toPlayerView", () => {
 
   it("reveals successful player's bid at end of deal", () => {
     const state = viewState();
-    state.currentDeal!.phase = "scoring";
-    state.currentDeal!.players[2].tricksWon = 6;
-    state.currentDeal!.premiumBid = { holder: null, type: null };
+    state.currentRound!.phase = "scoring";
+    state.currentRound!.players[2].tricksWon = 6;
+    state.currentRound!.premiumBid = { holder: null, type: null };
     const view = toPlayerView(state, "p1");
     const p3View = view.opponents.find((o) => o.playerId === "p3")!;
     expect(p3View.bid).toBe(6);
@@ -120,9 +120,9 @@ describe("toPlayerView", () => {
 
   it("hides failed player's bid at end of deal", () => {
     const state = viewState();
-    state.currentDeal!.phase = "scoring";
-    state.currentDeal!.players[2].tricksWon = 4;
-    state.currentDeal!.premiumBid = { holder: null, type: null };
+    state.currentRound!.phase = "scoring";
+    state.currentRound!.players[2].tricksWon = 4;
+    state.currentRound!.premiumBid = { holder: null, type: null };
     const view = toPlayerView(state, "p1");
     const p3View = view.opponents.find((o) => o.playerId === "p3")!;
     expect(p3View.bid).toBeNull();
@@ -150,7 +150,7 @@ describe("toPlayerView", () => {
     const state = createGameState({
       phase: "dealing",
       players: createPlayers(),
-      currentDeal: createDealState({
+      currentRound: createRoundState({
         phase: "bidding",
         dealerIndex: 0,
         trump: null,
@@ -189,7 +189,7 @@ describe("toPlayerView", () => {
     const state = createGameState({
       phase: "dealing",
       players: createPlayers(),
-      currentDeal: createDealState({
+      currentRound: createRoundState({
         phase: "premiumBidding",
         dealerIndex: 0,
         trump: null,
@@ -235,7 +235,7 @@ describe("toPlayerView", () => {
 
   it("passes completed tricks through to the view", () => {
     const state = viewState();
-    state.currentDeal!.completedTricks = [
+    state.currentRound!.completedTricks = [
       {
         cards: [
           { playerId: "p2", card: c("As") },

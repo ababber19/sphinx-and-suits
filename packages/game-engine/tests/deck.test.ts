@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createDeck, shuffleDeck } from "./deck.js";
+import { createDeck, shuffleDeck } from "../src/deck.js";
 import { DECK_SIZE } from "@ninety-nine/types";
 import { seededRng } from "./test-helpers.js";
 

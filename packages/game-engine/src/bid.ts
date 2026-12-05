@@ -2,6 +2,7 @@ import type { Card, BidValue } from "@ninety-nine/types";
 import { SUIT_BID_VALUES, BID_CARD_COUNT, CARDS_PER_HAND } from "@ninety-nine/types";
 import { cardEquals } from "./card-utils.js";
 
+/** Sums the suit values of 3 bid cards to produce a bid (0–9). Throws if not exactly 3 cards. */
 export function calculateBidValue(bidCards: readonly Card[]): BidValue {
   if (bidCards.length !== BID_CARD_COUNT) {
     throw new Error(`Expected ${BID_CARD_COUNT} bid cards, got ${bidCards.length}`);
@@ -10,6 +11,7 @@ export function calculateBidValue(bidCards: readonly Card[]): BidValue {
   return sum as BidValue;
 }
 
+/** Validates a bid selection: exactly 3 cards, no duplicates, all present in the 12-card hand. Returns a reason on failure instead of throwing. */
 export function validateBidCards(
   bidCards: readonly Card[],
   hand: readonly Card[],

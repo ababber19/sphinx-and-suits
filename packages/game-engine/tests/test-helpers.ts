@@ -5,7 +5,7 @@ import type {
   PlayerId,
   PlayerInfo,
   PlayerHandState,
-  DealState,
+  RoundState,
   GameState,
   GameConfig,
 } from "@ninety-nine/types";
@@ -84,9 +84,9 @@ export function createPlayerHandState(
   };
 }
 
-export function createDealState(overrides: Partial<DealState> = {}): DealState {
+export function createRoundState(overrides: Partial<RoundState> = {}): RoundState {
   return {
-    dealNumber: 1,
+    roundNumber: 1,
     phase: "bidding",
     dealerIndex: 0,
     trump: null,
@@ -114,9 +114,9 @@ export function createGameState(overrides: Partial<GameState> = {}): GameState {
     config: createGameConfig(),
     players,
     phase: "lobby",
-    dealHistory: [],
+    roundHistory: [],
     cumulativeScores: Object.fromEntries(players.map((p) => [p.id, 0])),
-    currentDeal: null,
+    currentRound: null,
     winnerId: null,
     isTiebreaker: false,
     tiedPlayerIds: null,

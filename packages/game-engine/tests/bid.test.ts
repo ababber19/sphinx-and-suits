@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calculateBidValue, validateBidCards } from "./bid.js";
+import { calculateBidValue, validateBidCards } from "../src/bid.js";
 import { cards } from "./test-helpers.js";
 
 describe("calculateBidValue", () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { getLegalPlays, getTrickWinner, playCard } from "./trick.js";
-import { c, cards, createDealState, createPlayerHandState } from "./test-helpers.js";
+import { getLegalPlays, getTrickWinner, playCard } from "../src/trick.js";
+import { c, cards, createRoundState, createPlayerHandState } from "./test-helpers.js";
 import type { Trick } from "@ninety-nine/types";
 
 function mkTrick(cardSpecs: [string, string][], leadPlayerId?: string): Trick {
@@ -91,7 +91,7 @@ describe("getTrickWinner", () => {
 
 describe("playCard", () => {
   function playingDeal() {
-    return createDealState({
+    return createRoundState({
       phase: "playing",
       dealerIndex: 0,
       trump: null,
@@ -126,7 +126,7 @@ describe("playCard", () => {
     const deal = playingDeal();
     const r1 = playCard(deal, "p2", c("Qh"));
     if (!r1.valid) return;
-    const result = playCard(r1.deal, "p3", c("Qc"));
+    const result = playCard(r1.round, "p3", c("Qc"));
     expect(result.valid).toBe(false);
     if (!result.valid) {
       expect(result.reason).toContain("follow suit");
@@ -138,8 +138,8 @@ describe("playCard", () => {
     const result = playCard(deal, "p2", c("Qh"));
     expect(result.valid).toBe(true);
     if (result.valid) {
-      expect(result.deal.currentTrick!.cards).toHaveLength(1);
-      expect(result.deal.turnIndex).toBe(2);
+      expect(result.round.currentTrick!.cards).toHaveLength(1);
+      expect(result.round.turnIndex).toBe(2);
     }
   });
 
@@ -147,7 +147,7 @@ describe("playCard", () => {
     const deal = playingDeal();
     const result = playCard(deal, "p2", c("Qh"));
     if (result.valid) {
-      const p2 = result.deal.players.find((p) => p.playerId === "p2")!;
+      const p2 = result.round.players.find((p) => p.playerId === "p2")!;
       expect(p2.hand).toHaveLength(8);
       expect(p2.hand.some((h) => h.suit === "hearts" && h.rank === "Q")).toBe(false);
     }
@@ -157,15 +157,15 @@ describe("playCard", () => {
     const deal = playingDeal();
     const r1 = playCard(deal, "p2", c("Qh"));
     if (!r1.valid) return;
-    const r2 = playCard(r1.deal, "p3", c("9h"));
+    const r2 = playCard(r1.round, "p3", c("9h"));
     if (!r2.valid) return;
-    const r3 = playCard(r2.deal, "p1", c("Ah"));
+    const r3 = playCard(r2.round, "p1", c("Ah"));
     expect(r3.valid).toBe(true);
     if (r3.valid) {
-      expect(r3.deal.currentTrick).toBeNull();
-      expect(r3.deal.completedTricks).toHaveLength(1);
-      expect(r3.deal.completedTricks[0].winnerId).toBe("p1");
-      const p1 = r3.deal.players.find((p) => p.playerId === "p1")!;
+      expect(r3.round.currentTrick).toBeNull();
+      expect(r3.round.completedTricks).toHaveLength(1);
+      expect(r3.round.completedTricks[0].winnerId).toBe("p1");
+      const p1 = r3.round.players.find((p) => p.playerId === "p1")!;
       expect(p1.tricksWon).toBe(1);
     }
   });
@@ -174,16 +174,16 @@ describe("playCard", () => {
     const deal = playingDeal();
     const r1 = playCard(deal, "p2", c("Qh"));
     if (!r1.valid) return;
-    const r2 = playCard(r1.deal, "p3", c("9h"));
+    const r2 = playCard(r1.round, "p3", c("9h"));
     if (!r2.valid) return;
-    const r3 = playCard(r2.deal, "p1", c("Ah"));
+    const r3 = playCard(r2.round, "p1", c("Ah"));
     if (r3.valid) {
-      expect(r3.deal.turnIndex).toBe(0);
+      expect(r3.round.turnIndex).toBe(0);
     }
   });
 
   it("transitions to scoring after 9 tricks", () => {
-    const deal = createDealState({
+    const deal = createRoundState({
       phase: "playing",
       dealerIndex: 0,
       trump: null,
@@ -205,12 +205,12 @@ describe("playCard", () => {
 
     const r1 = playCard(deal, "p2", c("Kh"));
     if (!r1.valid) return;
-    const r2 = playCard(r1.deal, "p3", c("Qh"));
+    const r2 = playCard(r1.round, "p3", c("Qh"));
     if (!r2.valid) return;
-    const r3 = playCard(r2.deal, "p1", c("Ah"));
+    const r3 = playCard(r2.round, "p1", c("Ah"));
     if (r3.valid) {
-      expect(r3.deal.phase).toBe("scoring");
-      expect(r3.deal.completedTricks).toHaveLength(9);
+      expect(r3.round.phase).toBe("scoring");
+      expect(r3.round.completedTricks).toHaveLength(9);
     }
   });
 });

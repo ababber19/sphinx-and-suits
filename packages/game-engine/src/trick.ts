@@ -1,7 +1,8 @@
-import type { Card, Trump, Trick, TrickCard, PlayerId, DealState } from "@ninety-nine/types";
-import { TRICKS_PER_DEAL } from "@ninety-nine/types";
+import type { Card, Trump, Trick, TrickCard, PlayerId, RoundState, RoundActionResult } from "@ninety-nine/types";
+import { TRICKS_PER_ROUND } from "@ninety-nine/types";
 import { cardEquals, rankIndex } from "./card-utils.js";
 
+/** Returns the cards a player may legally play: follow the led suit if able, otherwise any card. */
 export function getLegalPlays(hand: readonly Card[], currentTrick: Trick | null): Card[] {
   if (!currentTrick || currentTrick.cards.length === 0) {
     return [...hand];
@@ -12,6 +13,7 @@ export function getLegalPlays(hand: readonly Card[], currentTrick: Trick | null)
   return following.length > 0 ? following : [...hand];
 }
 
+/** Resolves the winner of a completed trick. Trump beats non-trump; among the same category, higher rank wins. Off-suit non-trump never wins. */
 export function getTrickWinner(trick: Trick, trump: Trump): PlayerId {
   if (trick.cards.length === 0) {
     throw new Error("Cannot determine winner of empty trick");
@@ -45,40 +47,41 @@ export function getTrickWinner(trick: Trick, trump: Trump): PlayerId {
   return winner.playerId;
 }
 
+/** Validates and processes a card play. On trick completion, awards the trick and sets the winner to lead. Transitions to scoring after 9 tricks. */
 export function playCard(
-  deal: DealState,
+  round: RoundState,
   playerId: PlayerId,
   card: Card,
-): { valid: true; deal: DealState } | { valid: false; reason: string } {
-  if (deal.phase !== "playing") {
+): RoundActionResult {
+  if (round.phase !== "playing") {
     return { valid: false, reason: "Not in playing phase" };
   }
 
-  const playerIndex = deal.players.findIndex((p) => p.playerId === playerId);
+  const playerIndex = round.players.findIndex((p) => p.playerId === playerId);
   if (playerIndex === -1) {
     return { valid: false, reason: "Player not found" };
   }
 
-  if (playerIndex !== deal.turnIndex) {
+  if (playerIndex !== round.turnIndex) {
     return { valid: false, reason: "Not this player's turn" };
   }
 
-  const player = deal.players[playerIndex];
+  const player = round.players[playerIndex];
   if (!player.hand.some((c) => cardEquals(c, card))) {
     return { valid: false, reason: "Card not in player's hand" };
   }
 
-  const legalPlays = getLegalPlays(player.hand, deal.currentTrick);
+  const legalPlays = getLegalPlays(player.hand, round.currentTrick);
   if (!legalPlays.some((c) => cardEquals(c, card))) {
     return { valid: false, reason: "Must follow suit" };
   }
 
   const trickCard: TrickCard = { playerId, card };
-  const currentTrick: Trick = deal.currentTrick ?? {
+  const currentTrick: Trick = round.currentTrick ?? {
     cards: [],
     leadPlayerId: playerId,
     winnerId: null,
-    trickNumber: deal.completedTricks.length + 1,
+    trickNumber: round.completedTricks.length + 1,
   };
 
   const updatedTrick: Trick = {
@@ -87,28 +90,28 @@ export function playCard(
   };
 
   const updatedHand = player.hand.filter((c) => !cardEquals(c, card));
-  let updatedPlayers = deal.players.map((p, i) =>
+  let updatedPlayers = round.players.map((p, i) =>
     i === playerIndex ? { ...p, hand: updatedHand } : p,
   );
 
-  const trickComplete = updatedTrick.cards.length === deal.players.length;
+  const trickComplete = updatedTrick.cards.length === round.players.length;
 
   if (trickComplete) {
-    const winnerId = getTrickWinner(updatedTrick, deal.trump);
+    const winnerId = getTrickWinner(updatedTrick, round.trump);
     const completedTrick: Trick = { ...updatedTrick, winnerId };
 
     updatedPlayers = updatedPlayers.map((p) =>
       p.playerId === winnerId ? { ...p, tricksWon: p.tricksWon + 1 } : p,
     );
 
-    const completedTricks = [...deal.completedTricks, completedTrick];
-    const allTricksPlayed = completedTricks.length === TRICKS_PER_DEAL;
+    const completedTricks = [...round.completedTricks, completedTrick];
+    const allTricksPlayed = completedTricks.length === TRICKS_PER_ROUND;
     const winnerIndex = updatedPlayers.findIndex((p) => p.playerId === winnerId);
 
     return {
       valid: true,
-      deal: {
-        ...deal,
+      round: {
+        ...round,
         players: updatedPlayers,
         currentTrick: null,
         completedTricks,
@@ -120,11 +123,11 @@ export function playCard(
 
   return {
     valid: true,
-    deal: {
-      ...deal,
+    round: {
+      ...round,
       players: updatedPlayers,
       currentTrick: updatedTrick,
-      turnIndex: (deal.turnIndex + 1) % deal.players.length,
+      turnIndex: (round.turnIndex + 1) % round.players.length,
     },
   };
 }

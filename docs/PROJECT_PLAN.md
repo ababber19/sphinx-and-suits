@@ -166,6 +166,8 @@ Implemented the complete game engine as pure stateless TypeScript functions. Eve
 
 **Goal:** Implement the AI opponent in `packages/bot`. All three difficulty levels as defined in `bot-strategy.md`. Testable in isolation with known game states and expected decisions.
 
+**Implementation guide:** `bot-implementation.md` — research findings, architecture decisions, file layout, hand evaluation formulas, algorithm details, and step-by-step implementation order.
+
 ### Phase 8: Web Client (Single-Player)
 
 **Goal:** Build the React game UI in `apps/web` and get a fully playable single-player game against bots in the browser. No server, no multiplayer yet. See `tech-stack.md` for framework, animation, and state management choices.

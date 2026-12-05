@@ -1,12 +1,16 @@
 import { describe, it, expect } from "vitest";
-import { createGame, beginDeal, applyAction, finishDeal, checkGameEnd } from "./game.js";
+import { createGame, beginRound, applyAction, finishRound, checkGameEnd, getPlayerHistory } from "../src/game.js";
 import {
   createGameState,
   createGameConfig,
   createPlayers,
   seededRng,
 } from "./test-helpers.js";
-import type { GameState, Card, PlayerAction } from "@ninety-nine/types";
+import type { GameState, Card, PlayerAction, RoundResult, RoundScoreEntry } from "@ninety-nine/types";
+
+function makeRoundResult(roundNumber: number): RoundResult {
+  return { roundNumber, scores: [], successCount: 1, trump: null, premiumBid: { holder: null, type: null }, tricks: [] };
+}
 
 describe("createGame", () => {
   it("creates a game in lobby phase", () => {
@@ -15,7 +19,7 @@ describe("createGame", () => {
     const state = createGame(config, players);
     expect(state.phase).toBe("lobby");
     expect(state.players).toHaveLength(3);
-    expect(state.currentDeal).toBeNull();
+    expect(state.currentRound).toBeNull();
   });
 
   it("initializes cumulative scores to 0", () => {
@@ -31,13 +35,13 @@ describe("createGame", () => {
   });
 });
 
-describe("beginDeal", () => {
-  it("starts a deal with hands dealt", () => {
+describe("beginRound", () => {
+  it("starts a round with hands dealt", () => {
     const state = createGame(createGameConfig(), createPlayers());
-    const next = beginDeal(state, seededRng(42));
-    expect(next.currentDeal).not.toBeNull();
-    expect(next.currentDeal!.phase).toBe("bidding");
-    for (const p of next.currentDeal!.players) {
+    const next = beginRound(state, seededRng(42));
+    expect(next.currentRound).not.toBeNull();
+    expect(next.currentRound!.phase).toBe("bidding");
+    for (const p of next.currentRound!.players) {
       expect(p.hand).toHaveLength(12);
     }
   });
@@ -45,12 +49,12 @@ describe("beginDeal", () => {
 
 describe("applyAction — selectBidCards", () => {
   function biddingState(): GameState {
-    return beginDeal(createGame(createGameConfig(), createPlayers()), seededRng(42));
+    return beginRound(createGame(createGameConfig(), createPlayers()), seededRng(42));
   }
 
   it("accepts valid bid card selection", () => {
     const state = biddingState();
-    const player = state.currentDeal!.players[0];
+    const player = state.currentRound!.players[0];
     const bidCards = player.hand.slice(0, 3) as [Card, Card, Card];
     const action: PlayerAction = {
       type: "selectBidCards",
@@ -63,7 +67,7 @@ describe("applyAction — selectBidCards", () => {
 
   it("removes bid cards from playing hand", () => {
     const state = biddingState();
-    const player = state.currentDeal!.players[0];
+    const player = state.currentRound!.players[0];
     const bidCards = player.hand.slice(0, 3) as [Card, Card, Card];
     const result = applyAction(state, {
       type: "selectBidCards",
@@ -71,7 +75,7 @@ describe("applyAction — selectBidCards", () => {
       cards: bidCards,
     });
     if (result.valid) {
-      const updatedPlayer = result.state.currentDeal!.players.find(
+      const updatedPlayer = result.state.currentRound!.players.find(
         (p) => p.playerId === player.playerId,
       )!;
       expect(updatedPlayer.hand).toHaveLength(9);
@@ -80,7 +84,7 @@ describe("applyAction — selectBidCards", () => {
 
   it("rejects duplicate bid", () => {
     const state = biddingState();
-    const player = state.currentDeal!.players[0];
+    const player = state.currentRound!.players[0];
     const bidCards = player.hand.slice(0, 3) as [Card, Card, Card];
     const r1 = applyAction(state, {
       type: "selectBidCards",
@@ -99,7 +103,7 @@ describe("applyAction — selectBidCards", () => {
 
   it("transitions to premiumBidding after all players bid", () => {
     let state = biddingState();
-    for (const player of state.currentDeal!.players) {
+    for (const player of state.currentRound!.players) {
       const bidCards = player.hand.slice(0, 3) as [Card, Card, Card];
       const result = applyAction(state, {
         type: "selectBidCards",
@@ -109,14 +113,14 @@ describe("applyAction — selectBidCards", () => {
       expect(result.valid).toBe(true);
       if (result.valid) state = result.state;
     }
-    expect(state.currentDeal!.phase).toBe("premiumBidding");
+    expect(state.currentRound!.phase).toBe("premiumBidding");
   });
 });
 
 describe("applyAction — makePremiumCall", () => {
   function premiumState(): GameState {
-    let state = beginDeal(createGame(createGameConfig(), createPlayers()), seededRng(42));
-    for (const player of state.currentDeal!.players) {
+    let state = beginRound(createGame(createGameConfig(), createPlayers()), seededRng(42));
+    for (const player of state.currentRound!.players) {
       const bidCards = player.hand.slice(0, 3) as [Card, Card, Card];
       const result = applyAction(state, {
         type: "selectBidCards",
@@ -130,8 +134,8 @@ describe("applyAction — makePremiumCall", () => {
 
   it("accepts pass from correct player", () => {
     const state = premiumState();
-    const turnIdx = state.currentDeal!.turnIndex;
-    const playerId = state.currentDeal!.players[turnIdx].playerId;
+    const turnIdx = state.currentRound!.turnIndex;
+    const playerId = state.currentRound!.players[turnIdx].playerId;
     const result = applyAction(state, {
       type: "makePremiumCall",
       playerId,
@@ -142,11 +146,11 @@ describe("applyAction — makePremiumCall", () => {
 
   it("transitions to playing after all pass", () => {
     let state = premiumState();
-    const playerCount = state.currentDeal!.players.length;
-    const dealerIdx = state.currentDeal!.dealerIndex;
+    const playerCount = state.currentRound!.players.length;
+    const dealerIdx = state.currentRound!.dealerIndex;
     for (let offset = 1; offset <= playerCount; offset++) {
       const idx = (dealerIdx + offset) % playerCount;
-      const playerId = state.currentDeal!.players[idx].playerId;
+      const playerId = state.currentRound!.players[idx].playerId;
       const result = applyAction(state, {
         type: "makePremiumCall",
         playerId,
@@ -155,14 +159,14 @@ describe("applyAction — makePremiumCall", () => {
       expect(result.valid).toBe(true);
       if (result.valid) state = result.state;
     }
-    expect(state.currentDeal!.phase).toBe("playing");
+    expect(state.currentRound!.phase).toBe("playing");
   });
 
   it("accepts declare and records premium bid", () => {
     let state = premiumState();
-    const dealerIdx = state.currentDeal!.dealerIndex;
-    const firstIdx = (dealerIdx + 1) % state.currentDeal!.players.length;
-    const firstPlayer = state.currentDeal!.players[firstIdx].playerId;
+    const dealerIdx = state.currentRound!.dealerIndex;
+    const firstIdx = (dealerIdx + 1) % state.currentRound!.players.length;
+    const firstPlayer = state.currentRound!.players[firstIdx].playerId;
     const r1 = applyAction(state, {
       type: "makePremiumCall",
       playerId: firstPlayer,
@@ -170,18 +174,18 @@ describe("applyAction — makePremiumCall", () => {
     });
     expect(r1.valid).toBe(true);
     if (r1.valid) {
-      expect(r1.state.currentDeal!.premiumBid).toEqual({ holder: firstPlayer, type: "declare" });
+      expect(r1.state.currentRound!.premiumBid).toEqual({ holder: firstPlayer, type: "declare" });
     }
   });
 
   it("reveal overcalls a prior declare", () => {
     let state = premiumState();
-    const dealerIdx = state.currentDeal!.dealerIndex;
-    const playerCount = state.currentDeal!.players.length;
+    const dealerIdx = state.currentRound!.dealerIndex;
+    const playerCount = state.currentRound!.players.length;
     const firstIdx = (dealerIdx + 1) % playerCount;
     const secondIdx = (dealerIdx + 2) % playerCount;
-    const firstPlayer = state.currentDeal!.players[firstIdx].playerId;
-    const secondPlayer = state.currentDeal!.players[secondIdx].playerId;
+    const firstPlayer = state.currentRound!.players[firstIdx].playerId;
+    const secondPlayer = state.currentRound!.players[secondIdx].playerId;
 
     const r1 = applyAction(state, {
       type: "makePremiumCall",
@@ -198,15 +202,15 @@ describe("applyAction — makePremiumCall", () => {
     });
     expect(r2.valid).toBe(true);
     if (r2.valid) {
-      expect(r2.state.currentDeal!.premiumBid).toEqual({ holder: secondPlayer, type: "reveal" });
+      expect(r2.state.currentRound!.premiumBid).toEqual({ holder: secondPlayer, type: "reveal" });
     }
   });
 });
 
 describe("applyAction — playCard", () => {
   function playingState(): GameState {
-    let state = beginDeal(createGame(createGameConfig(), createPlayers()), seededRng(42));
-    for (const player of state.currentDeal!.players) {
+    let state = beginRound(createGame(createGameConfig(), createPlayers()), seededRng(42));
+    for (const player of state.currentRound!.players) {
       const bidCards = player.hand.slice(0, 3) as [Card, Card, Card];
       const result = applyAction(state, {
         type: "selectBidCards",
@@ -215,11 +219,11 @@ describe("applyAction — playCard", () => {
       });
       if (result.valid) state = result.state;
     }
-    const playerCount = state.currentDeal!.players.length;
-    const dealerIdx = state.currentDeal!.dealerIndex;
+    const playerCount = state.currentRound!.players.length;
+    const dealerIdx = state.currentRound!.dealerIndex;
     for (let offset = 1; offset <= playerCount; offset++) {
       const idx = (dealerIdx + offset) % playerCount;
-      const playerId = state.currentDeal!.players[idx].playerId;
+      const playerId = state.currentRound!.players[idx].playerId;
       const result = applyAction(state, {
         type: "makePremiumCall",
         playerId,
@@ -232,8 +236,8 @@ describe("applyAction — playCard", () => {
 
   it("accepts a valid card play", () => {
     const state = playingState();
-    const turnIdx = state.currentDeal!.turnIndex;
-    const player = state.currentDeal!.players[turnIdx];
+    const turnIdx = state.currentRound!.turnIndex;
+    const player = state.currentRound!.players[turnIdx];
     const card = player.hand[0];
     const result = applyAction(state, {
       type: "playCard",
@@ -245,9 +249,9 @@ describe("applyAction — playCard", () => {
 
   it("rejects play from wrong player", () => {
     const state = playingState();
-    const turnIdx = state.currentDeal!.turnIndex;
-    const wrongIdx = (turnIdx + 1) % state.currentDeal!.players.length;
-    const player = state.currentDeal!.players[wrongIdx];
+    const turnIdx = state.currentRound!.turnIndex;
+    const wrongIdx = (turnIdx + 1) % state.currentRound!.players.length;
+    const player = state.currentRound!.players[wrongIdx];
     const result = applyAction(state, {
       type: "playCard",
       playerId: player.playerId,
@@ -257,12 +261,27 @@ describe("applyAction — playCard", () => {
   });
 });
 
+describe("finishRound", () => {
+  it("returns state unchanged when no active round", () => {
+    const state = createGameState({ phase: "lobby" });
+    const result = finishRound(state);
+    expect(result).toEqual(state);
+  });
+
+  it("returns state unchanged when round is not in scoring phase", () => {
+    const state = beginRound(createGame(createGameConfig(), createPlayers()), seededRng(42));
+    const result = finishRound(state);
+    expect(result.currentRound).not.toBeNull();
+    expect(result.roundHistory).toHaveLength(0);
+  });
+});
+
 describe("checkGameEnd", () => {
   it("continues when no one has reached 100 (firstTo100)", () => {
     const state = createGameState({
       config: createGameConfig({ modeConfig: { mode: "firstTo100" } }),
       cumulativeScores: { p1: 50, p2: 40, p3: 30 },
-      dealHistory: [{ dealNumber: 1, scores: [], successCount: 1, trump: null, premiumBid: { holder: null, type: null } }],
+      roundHistory: [makeRoundResult(1)],
     });
     const result = checkGameEnd(state);
     expect(result.phase).toBe("dealing");
@@ -316,10 +335,7 @@ describe("checkGameEnd", () => {
     const state = createGameState({
       config: createGameConfig({ modeConfig: { mode: "roundBased", rounds: 3 } }),
       cumulativeScores: { p1: 50, p2: 40, p3: 30 },
-      dealHistory: [
-        { dealNumber: 1, scores: [], successCount: 1, trump: null, premiumBid: { holder: null, type: null } },
-        { dealNumber: 2, scores: [], successCount: 1, trump: null, premiumBid: { holder: null, type: null } },
-      ],
+      roundHistory: [makeRoundResult(1), makeRoundResult(2)],
     });
     const result = checkGameEnd(state);
     expect(result.phase).toBe("dealing");
@@ -329,11 +345,7 @@ describe("checkGameEnd", () => {
     const state = createGameState({
       config: createGameConfig({ modeConfig: { mode: "roundBased", rounds: 3 } }),
       cumulativeScores: { p1: 50, p2: 40, p3: 30 },
-      dealHistory: [
-        { dealNumber: 1, scores: [], successCount: 1, trump: null, premiumBid: { holder: null, type: null } },
-        { dealNumber: 2, scores: [], successCount: 1, trump: null, premiumBid: { holder: null, type: null } },
-        { dealNumber: 3, scores: [], successCount: 1, trump: null, premiumBid: { holder: null, type: null } },
-      ],
+      roundHistory: [makeRoundResult(1), makeRoundResult(2), makeRoundResult(3)],
     });
     const result = checkGameEnd(state);
     expect(result.phase).toBe("gameOver");
@@ -380,11 +392,7 @@ describe("checkGameEnd", () => {
     const state = createGameState({
       config: createGameConfig({ modeConfig: { mode: "roundBased", rounds: 3 } }),
       cumulativeScores: { p1: 50, p2: 50, p3: 30 },
-      dealHistory: [
-        { dealNumber: 1, scores: [], successCount: 1, trump: null, premiumBid: { holder: null, type: null } },
-        { dealNumber: 2, scores: [], successCount: 1, trump: null, premiumBid: { holder: null, type: null } },
-        { dealNumber: 3, scores: [], successCount: 1, trump: null, premiumBid: { holder: null, type: null } },
-      ],
+      roundHistory: [makeRoundResult(1), makeRoundResult(2), makeRoundResult(3)],
     });
     const result = checkGameEnd(state);
     expect(result.phase).toBe("dealing");
@@ -405,11 +413,11 @@ describe("checkGameEnd", () => {
   });
 });
 
-describe("full deal integration", () => {
+describe("full round integration", () => {
   it("plays through bid → premium → play → scoring → game end check", () => {
-    let state = beginDeal(createGame(createGameConfig(), createPlayers()), seededRng(100));
+    let state = beginRound(createGame(createGameConfig(), createPlayers()), seededRng(100));
 
-    for (const player of state.currentDeal!.players) {
+    for (const player of state.currentRound!.players) {
       const bidCards = player.hand.slice(0, 3) as [Card, Card, Card];
       const result = applyAction(state, {
         type: "selectBidCards",
@@ -420,13 +428,13 @@ describe("full deal integration", () => {
       if (result.valid) state = result.state;
     }
 
-    expect(state.currentDeal!.phase).toBe("premiumBidding");
+    expect(state.currentRound!.phase).toBe("premiumBidding");
 
-    const playerCount = state.currentDeal!.players.length;
-    const dealerIdx = state.currentDeal!.dealerIndex;
+    const playerCount = state.currentRound!.players.length;
+    const dealerIdx = state.currentRound!.dealerIndex;
     for (let offset = 1; offset <= playerCount; offset++) {
       const idx = (dealerIdx + offset) % playerCount;
-      const playerId = state.currentDeal!.players[idx].playerId;
+      const playerId = state.currentRound!.players[idx].playerId;
       const result = applyAction(state, {
         type: "makePremiumCall",
         playerId,
@@ -436,11 +444,11 @@ describe("full deal integration", () => {
       if (result.valid) state = result.state;
     }
 
-    expect(state.currentDeal!.phase).toBe("playing");
+    expect(state.currentRound!.phase).toBe("playing");
 
     for (let trick = 0; trick < 9; trick++) {
       for (let card = 0; card < 3; card++) {
-        const deal = state.currentDeal!;
+        const deal = state.currentRound!;
         const turnIdx = deal.turnIndex;
         const player = deal.players[turnIdx];
 
@@ -461,23 +469,23 @@ describe("full deal integration", () => {
       }
     }
 
-    expect(state.currentDeal).not.toBeNull();
-    expect(state.currentDeal!.phase).toBe("scoring");
+    expect(state.currentRound).not.toBeNull();
+    expect(state.currentRound!.phase).toBe("scoring");
 
-    state = finishDeal(state);
-    expect(state.currentDeal).toBeNull();
-    expect(state.dealHistory).toHaveLength(1);
-    const totalTricks = state.dealHistory[0].scores.reduce((s, e) => s + e.tricksWon, 0);
+    state = finishRound(state);
+    expect(state.currentRound).toBeNull();
+    expect(state.roundHistory).toHaveLength(1);
+    const totalTricks = state.roundHistory[0].scores.reduce((s, e) => s + e.tricksWon, 0);
     expect(totalTricks).toBe(9);
 
     state = checkGameEnd(state);
     expect(state.phase).toBe("dealing");
   });
 
-  it("finishDeal preserves bid cards for successful players and hides for failed", () => {
-    let state = beginDeal(createGame(createGameConfig(), createPlayers()), seededRng(100));
+  it("finishRound stores bid cards for all players", () => {
+    let state = beginRound(createGame(createGameConfig(), createPlayers()), seededRng(100));
 
-    for (const player of state.currentDeal!.players) {
+    for (const player of state.currentRound!.players) {
       const bidCards = player.hand.slice(0, 3) as [Card, Card, Card];
       const result = applyAction(state, {
         type: "selectBidCards",
@@ -487,11 +495,11 @@ describe("full deal integration", () => {
       if (result.valid) state = result.state;
     }
 
-    const playerCount = state.currentDeal!.players.length;
-    const dealerIdx = state.currentDeal!.dealerIndex;
+    const playerCount = state.currentRound!.players.length;
+    const dealerIdx = state.currentRound!.dealerIndex;
     for (let offset = 1; offset <= playerCount; offset++) {
       const idx = (dealerIdx + offset) % playerCount;
-      const playerId = state.currentDeal!.players[idx].playerId;
+      const playerId = state.currentRound!.players[idx].playerId;
       const result = applyAction(state, {
         type: "makePremiumCall",
         playerId,
@@ -502,7 +510,7 @@ describe("full deal integration", () => {
 
     for (let trick = 0; trick < 9; trick++) {
       for (let card = 0; card < 3; card++) {
-        const deal = state.currentDeal!;
+        const deal = state.currentRound!;
         const turnIdx = deal.turnIndex;
         const player = deal.players[turnIdx];
 
@@ -522,15 +530,118 @@ describe("full deal integration", () => {
       }
     }
 
-    state = finishDeal(state);
+    state = finishRound(state);
 
-    for (const entry of state.dealHistory[0].scores) {
-      if (entry.succeeded) {
-        expect(entry.bidCards).not.toBeNull();
-        expect(entry.bid).not.toBeNull();
-      } else {
-        expect(entry.bidCards).toBeNull();
-      }
+    for (const entry of state.roundHistory[0].scores) {
+      expect(entry.bidCards).not.toBeNull();
+      expect(entry.bid).not.toBeNull();
     }
+  });
+});
+
+function makeScoreEntry(playerId: string, overrides: Partial<RoundScoreEntry> = {}): RoundScoreEntry {
+  return {
+    playerId,
+    tricksWon: 3,
+    contractBonus: 0,
+    premiumBonus: 0,
+    totalRoundScore: 3,
+    succeeded: false,
+    bid: null,
+    bidCards: null,
+    ...overrides,
+  };
+}
+
+function makeDetailedRoundResult(
+  roundNumber: number,
+  scores: RoundScoreEntry[],
+  overrides: Partial<RoundResult> = {},
+): RoundResult {
+  return {
+    roundNumber,
+    scores,
+    successCount: 1,
+    trump: null,
+    premiumBid: { holder: null, type: null },
+    tricks: [],
+    ...overrides,
+  };
+}
+
+describe("getPlayerHistory", () => {
+  it("returns empty rounds for a game with no history", () => {
+    const state = createGameState();
+    const history = getPlayerHistory(state, "p1");
+    expect(history.playerId).toBe("p1");
+    expect(history.cumulativeScore).toBe(0);
+    expect(history.rounds).toHaveLength(0);
+  });
+
+  it("extracts the correct player's entry from each round", () => {
+    const state = createGameState({
+      roundHistory: [
+        makeDetailedRoundResult(1, [
+          makeScoreEntry("p1", { totalRoundScore: 10, tricksWon: 4, succeeded: true }),
+          makeScoreEntry("p2", { totalRoundScore: 5 }),
+          makeScoreEntry("p3", { totalRoundScore: 3 }),
+        ]),
+        makeDetailedRoundResult(2, [
+          makeScoreEntry("p1", { totalRoundScore: 7, tricksWon: 2 }),
+          makeScoreEntry("p2", { totalRoundScore: 12 }),
+          makeScoreEntry("p3", { totalRoundScore: 8 }),
+        ]),
+      ],
+      cumulativeScores: { p1: 17, p2: 17, p3: 11 },
+    });
+
+    const history = getPlayerHistory(state, "p1");
+    expect(history.cumulativeScore).toBe(17);
+    expect(history.rounds).toHaveLength(2);
+    expect(history.rounds[0].entry.totalRoundScore).toBe(10);
+    expect(history.rounds[0].entry.tricksWon).toBe(4);
+    expect(history.rounds[0].entry.succeeded).toBe(true);
+    expect(history.rounds[1].entry.totalRoundScore).toBe(7);
+  });
+
+  it("includes round metadata (trump, premiumBid, roundNumber)", () => {
+    const state = createGameState({
+      roundHistory: [
+        makeDetailedRoundResult(1, [
+          makeScoreEntry("p1"),
+          makeScoreEntry("p2"),
+          makeScoreEntry("p3"),
+        ], {
+          trump: "hearts",
+          premiumBid: { holder: "p2", type: "declare" },
+        }),
+      ],
+      cumulativeScores: { p1: 3, p2: 3, p3: 3 },
+    });
+
+    const history = getPlayerHistory(state, "p1");
+    expect(history.rounds[0].roundNumber).toBe(1);
+    expect(history.rounds[0].trump).toBe("hearts");
+    expect(history.rounds[0].premiumBid).toEqual({ holder: "p2", type: "declare" });
+  });
+
+  it("throws if player is not found in a round's scores", () => {
+    const state = createGameState({
+      roundHistory: [
+        makeDetailedRoundResult(1, [
+          makeScoreEntry("p2"),
+          makeScoreEntry("p3"),
+        ]),
+      ],
+    });
+
+    expect(() => getPlayerHistory(state, "p1")).toThrow("Player p1 not found in round 1");
+  });
+
+  it("returns 0 cumulative score for unknown player with no history", () => {
+    const state = createGameState();
+    const history = getPlayerHistory(state, "unknown");
+    expect(history.cumulativeScore).toBe(0);
+    expect(history.rounds).toHaveLength(0);
   });
 });

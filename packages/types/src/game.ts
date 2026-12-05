@@ -1,3 +1,10 @@
+/**
+ * Game-level types: phases, modes, variant toggles, and trump determination.
+ * GamePhase drives the engine's action validation — each phase defines what moves are legal.
+ * GameModeConfig is a discriminated union so round-based carries its round count while first-to-100 doesn't.
+ * @module
+ */
+
 import type { Suit } from "./card.js";
 import type { PlayerCount } from "./player.js";
 

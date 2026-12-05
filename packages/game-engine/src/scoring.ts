@@ -1,16 +1,17 @@
 import type {
-  DealState,
-  DealResult,
-  DealScoreEntry,
+  RoundState,
+  RoundResult,
+  RoundScoreEntry,
   SuccessCount,
 } from "@ninety-nine/types";
 import { CONTRACT_BONUSES, PREMIUM_BONUSES } from "@ninety-nine/types";
 
-export function scoreDeal(deal: DealState): DealResult {
-  const scores: DealScoreEntry[] = [];
+/** Scores a completed round: trick points, contract bonuses, and premium bonuses. Stores the full record — the view layer handles bid visibility for failed players. */
+export function scoreRound(round: RoundState): RoundResult {
+  const scores: RoundScoreEntry[] = [];
   const succeededPlayers: string[] = [];
 
-  for (const player of deal.players) {
+  for (const player of round.players) {
     if (player.bid !== null && player.tricksWon === player.bid) {
       succeededPlayers.push(player.playerId);
     }
@@ -19,18 +20,17 @@ export function scoreDeal(deal: DealState): DealResult {
   const successCount = Math.min(3, succeededPlayers.length) as SuccessCount;
   const contractBonus = CONTRACT_BONUSES[successCount];
 
-  for (const player of deal.players) {
+  for (const player of round.players) {
     const succeeded = succeededPlayers.includes(player.playerId);
-    const trickPoints = player.tricksWon;
     const playerContractBonus = succeeded ? contractBonus : 0;
     let premiumBonus = 0;
 
-    if (deal.premiumBid.holder !== null) {
-      const premiumType = deal.premiumBid.type;
+    if (round.premiumBid.holder !== null) {
+      const premiumType = round.premiumBid.type;
       const bonusAmount = PREMIUM_BONUSES[premiumType];
-      const premiumHolderSucceeded = succeededPlayers.includes(deal.premiumBid.holder);
+      const premiumHolderSucceeded = succeededPlayers.includes(round.premiumBid.holder);
 
-      if (player.playerId === deal.premiumBid.holder) {
+      if (player.playerId === round.premiumBid.holder) {
         premiumBonus = premiumHolderSucceeded ? bonusAmount : 0;
       } else {
         premiumBonus = premiumHolderSucceeded ? 0 : bonusAmount;
@@ -40,21 +40,21 @@ export function scoreDeal(deal: DealState): DealResult {
     scores.push({
       playerId: player.playerId,
       tricksWon: player.tricksWon,
-      trickPoints,
       contractBonus: playerContractBonus,
       premiumBonus,
-      totalDealScore: trickPoints + playerContractBonus + premiumBonus,
+      totalRoundScore: player.tricksWon + playerContractBonus + premiumBonus,
       succeeded,
       bid: player.bid,
-      bidCards: succeeded ? player.bidCards : null,
+      bidCards: player.bidCards,
     });
   }
 
   return {
-    dealNumber: deal.dealNumber,
+    roundNumber: round.roundNumber,
     scores,
     successCount,
-    trump: deal.trump,
-    premiumBid: deal.premiumBid,
+    trump: round.trump,
+    premiumBid: round.premiumBid,
+    tricks: round.completedTricks
   };
 }

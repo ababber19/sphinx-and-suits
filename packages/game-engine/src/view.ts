@@ -7,17 +7,20 @@ import type {
   BidValue,
 } from "@ninety-nine/types";
 import { getLegalPlays } from "./trick.js";
+import { getValidPremiumCalls, getNextPremiumBidder } from "./premium.js";
 
+/** Builds a hidden-info-removed projection of the game state for one player. Pre-computes legalMoves and validPremiumCalls so the client doesn't need engine logic. */
 export function toPlayerView(state: GameState, playerId: PlayerId): PlayerView {
-  const deal = state.currentDeal;
+  const round = state.currentRound;
   const playerInfo = state.players.find((p) => p.id === playerId);
   if (!playerInfo) {
     throw new Error(`Player ${playerId} not found`);
   }
 
-  if (!deal) {
+  if (!round) {
     return {
       playerId,
+      name: playerInfo.name,
       hand: [],
       bidCards: null,
       bid: null,
@@ -39,40 +42,45 @@ export function toPlayerView(state: GameState, playerId: PlayerId): PlayerView {
       completedTricks: [],
       trump: null,
       phase: state.phase,
-      dealNumber: 0,
+      roundNumber: 0,
       dealerIndex: 0,
       turnIndex: 0,
       isMyTurn: false,
       legalMoves: null,
+      validPremiumCalls: null,
       premiumBid: { holder: null, type: null },
       cumulativeScores: state.cumulativeScores,
-      dealHistory: state.dealHistory,
+      roundHistory: state.roundHistory,
       config: state.config,
       winnerId: state.winnerId,
       isTiebreaker: state.isTiebreaker,
     };
   }
 
-  const me = deal.players.find((p) => p.playerId === playerId)!;
-  const myIndex = deal.players.findIndex((p) => p.playerId === playerId);
-  const isMyTurn = myIndex === deal.turnIndex;
+  const me = round.players.find((p) => p.playerId === playerId)!;
+  const myIndex = round.players.findIndex((p) => p.playerId === playerId);
+  const isMyTurn = myIndex === round.turnIndex;
 
-  const legalMoves = isMyTurn && deal.phase === "playing"
-    ? getLegalPlays(me.hand, deal.currentTrick)
+  const legalMoves = isMyTurn && round.phase === "playing"
+    ? getLegalPlays(me.hand, round.currentTrick)
     : null;
 
-  const dealIsOver = deal.phase === "scoring";
-  const premiumHolder = deal.premiumBid.holder;
-  const premiumType = deal.premiumBid.type;
+  const validPremiumCalls = round.phase === "premiumBidding" && getNextPremiumBidder(round) === playerId
+    ? getValidPremiumCalls(round)
+    : null;
 
-  const opponents: OpponentView[] = deal.players
+  const roundIsOver = round.phase === "scoring";
+  const premiumHolder = round.premiumBid.holder;
+  const premiumType = round.premiumBid.type;
+
+  const opponents: OpponentView[] = round.players
     .filter((p) => p.playerId !== playerId)
     .map((p) => {
       let visibleBidCards: [Card, Card, Card] | null = null;
       let visibleBid: BidValue | null = null;
       let visibleHand: Card[] | null = null;
 
-      if (dealIsOver && p.bid !== null && p.tricksWon === p.bid) {
+      if (roundIsOver && p.bid !== null && p.tricksWon === p.bid) {
         visibleBidCards = p.bidCards;
         visibleBid = p.bid;
       }
@@ -101,23 +109,25 @@ export function toPlayerView(state: GameState, playerId: PlayerId): PlayerView {
 
   return {
     playerId,
+    name: playerInfo.name,
     hand: me.hand,
     bidCards: me.bidCards,
     bid: me.bid,
     premiumCall: me.premiumCall,
     opponents,
-    currentTrick: deal.currentTrick,
-    completedTricks: deal.completedTricks,
-    trump: deal.trump,
-    phase: deal.phase,
-    dealNumber: deal.dealNumber,
-    dealerIndex: deal.dealerIndex,
-    turnIndex: deal.turnIndex,
+    currentTrick: round.currentTrick,
+    completedTricks: round.completedTricks,
+    trump: round.trump,
+    phase: round.phase,
+    roundNumber: round.roundNumber,
+    dealerIndex: round.dealerIndex,
+    turnIndex: round.turnIndex,
     isMyTurn,
     legalMoves,
-    premiumBid: deal.premiumBid,
+    validPremiumCalls,
+    premiumBid: round.premiumBid,
     cumulativeScores: state.cumulativeScores,
-    dealHistory: state.dealHistory,
+    roundHistory: state.roundHistory,
     config: state.config,
     winnerId: state.winnerId,
     isTiebreaker: state.isTiebreaker,
