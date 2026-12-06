@@ -178,8 +178,29 @@ Moved all test files and test-helpers.ts from `src/` to `tests/` as a sibling di
 
 ---
 
+## Open Notes
+
+- **PlayerView gaps — frontend reads GameState directly for two pieces of display info:**
+  1. **`hasBid` flag missing from `OpponentView`** (`packages/types/src/view.ts`): The frontend (`apps/web/src/components/GameTable.tsx`, line ~191) reads `handState?.bidCards != null` from `GameState.currentRound.players[]` to decide whether to show face-down bid card placeholders for opponents. `OpponentView` only exposes `bidCards` when visible (declared/revealed/success), so there's no way to know an opponent has bid without accessing `GameState`. Fix: add `hasBid: boolean` to `OpponentView`, set it in `toPlayerView()` (`packages/game-engine/src/view.ts`) from `p.bidCards !== null`.
+  2. **Active player identity missing from `PlayerView`** (`packages/types/src/view.ts`): The frontend (`GameTable.tsx`, lines ~79–99, `isPlayerActive()`) reads from `GameState.currentRound.players[]` to determine which specific player is currently acting (checking `bidCards === null` during bidding, `premiumCall === null` during premium, `turnIndex` during play). `PlayerView` has `isMyTurn` but doesn't expose who the active player is when it's not you. Fix: add `activePlayerId: PlayerId | null` to `PlayerView`, set it in `toPlayerView()`.
+  - **Why it matters:** Neither gap affects bot decisions (bids are secret; bots only act on their own turn). But in multiplayer (Phase 10), the frontend won't have `GameState` — only `PlayerView` from the server — so these reads will break. Clean up before Phase 10.
+
+
+
+- **Card play heuristics need a redesign pass** (`packages/bot/src/card-player.ts`): The current rule-based card player works correctly but the heuristic logic is suboptimal — it was AI-generated without strategic review. The rule priority ordering, when to win vs. duck vs. block, and the leading strategy all need revisiting by someone who understands trick-taking card game strategy. The current implementation is functional for initial testing but should be reworked before the bot ships. See `docs/bot-card-play-logic.md` for a decision tree of the current logic.
+
+- **Easy difficulty is too similar to Medium** (`packages/bot/src/card-player.ts`): Easy and Medium use identical card play logic — same leading rules, same follow-suit rules, same can't-follow rules. The only differences are: (1) Easy skips opponent blocking (`useOpponentBidAwareness: false`), (2) Easy has a 15% chance to pick a random card instead. The spec (`bot-strategy.md`) calls for more meaningful differences that aren't implemented:
+  - **Trick count adaptation:** Easy should be "rough (ahead/behind)" vs. Medium's "precise (adjusts strategy per trick)" — currently identical.
+  - **Card counting:** Easy should have none — currently `findGuaranteedWinner` uses `highCardsOut` for both difficulties with no config check.
+  - **Void tracking:** Easy should not use void info for play decisions — currently the observation builds `knownVoids` but card-player.ts doesn't use it at all (neither difficulty), so this is moot until the redesign.
+  - The 15% random downgrade is a lazy substitute for genuinely different Easy logic. Easy should feel like a weaker player making simpler decisions, not a strong player who randomly fumbles.
+
+---
+
 ## Resolved Notes
 
 - **startDeal → startRound rename:** ✅ Fixed in game.ts, barrel export, and all test files during source and test reviews.
 - **Barrel export rename propagation:** ✅ All game-engine and test imports of DealState, DealResult, DealScoreEntry updated to RoundState, RoundResult, RoundScoreEntry. Types barrel exports the new names directly (no aliases).
 - **Per-player history:** ✅ Added `getPlayerHistory(state, playerId)` in `game.ts`. Returns `PlayerGameHistory` with the player's cumulative score and per-round entries (score breakdown, trump, premium bid). Types `PlayerGameHistory` and `PlayerRoundHistory` exported from the game engine index. 5 tests added to `game.test.ts` (167 total passing).
+- **`BotObservation` missing fields / `PlayerView` dependency in premium-evaluator:** ✅ Added `myPlayerId`, `premiumBid`, and `cumulativeScores` to `BotObservation` interface (`types.ts`) and populated them in `buildObservation()` (`observation.ts`). Removed `PlayerView` parameter from all functions in `premium-evaluator.ts` — `makePremiumCall`, `decidePimcPremium`, `decideHeuristicPremium`, `computeRiskAdjustment` now use only `BotObservation`. `view.opponents` iteration replaced with `observation.opponentBids.keys()` for opponent score lookup.
+- **`premium-evaluator.ts` redundant `estimateTricks` recomputation:** ✅ Added `expectedTricks: number` parameter to `makePremiumCall`, passed through to `decideHeuristicPremium`. Removed `estimateTricks()` call and `hand-evaluator.js` import — caller supplies the value computed during bid selection.

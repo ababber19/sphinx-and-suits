@@ -1,22 +1,24 @@
-import type { Card, Suit, TrickCard, Trump } from "@ninety-nine/types";
+import type { Card, Suit, Trick, TrickCard, Trump } from "@ninety-nine/types";
 import { SUITS } from "@ninety-nine/types";
-import { cardEquals, rankIndex } from "@ninety-nine/game-engine";
+import { cardEquals, rankIndex, getLegalPlays } from "@ninety-nine/game-engine";
 import type { BotConfig, BotObservation } from "./types.js";
 
+/** Selects a card using the rule-based heuristic cascade. See docs/bot-card-play-logic.md. */
 export function playCardRuleBased(
   hand: Card[],
-  trick: TrickCard[],
+  currentTrick: Trick | null,
   observation: BotObservation,
   config: BotConfig,
   rng: () => number,
   legalMoves?: Card[],
 ): Card {
-  const legal = legalMoves ?? computeLegalPlays(hand, trick);
+  const legal = legalMoves ?? getLegalPlays(hand, currentTrick);
+  const trickCards = currentTrick?.cards ?? [];
   if (legal.length === 1) return legal[0];
 
-  const card = trick.length === 0
+  const card = trickCards.length === 0
     ? selectLead(legal, observation, config)
-    : selectFollow(legal, trick, observation, config);
+    : selectFollow(legal, trickCards, observation, config);
 
   if (config.randomDowngradeRate > 0 && rng() < config.randomDowngradeRate) {
     return legal[Math.floor(rng() * legal.length)];
@@ -25,13 +27,7 @@ export function playCardRuleBased(
   return card;
 }
 
-function computeLegalPlays(hand: Card[], trick: TrickCard[]): Card[] {
-  if (trick.length === 0) return [...hand];
-  const ledSuit = trick[0].card.suit;
-  const following = hand.filter((c) => c.suit === ledSuit);
-  return following.length > 0 ? following : [...hand];
-}
-
+/** Picks a card to lead with — priority: guaranteed winner, longest suit, trump draw, shortest suit. */
 function selectLead(
   legal: Card[],
   obs: BotObservation,
@@ -68,6 +64,7 @@ function selectLead(
   return lowestCard(legal);
 }
 
+/** Dispatches to followSuit or cantFollow based on whether we hold the led suit. */
 function selectFollow(
   legal: Card[],
   trick: TrickCard[],
@@ -83,6 +80,7 @@ function selectFollow(
   return cantFollow(legal, trick, obs, config);
 }
 
+/** Follows the led suit — tries to win cheaply if behind bid, blocks or ducks otherwise. */
 function followSuit(
   legal: Card[],
   trick: TrickCard[],
@@ -109,6 +107,7 @@ function followSuit(
   return lowestCard(legal);
 }
 
+/** Void in the led suit — ruffs with trump if behind bid, otherwise discards from weakest suit. */
 function cantFollow(
   legal: Card[],
   trick: TrickCard[],
@@ -129,19 +128,20 @@ function cantFollow(
         (c) => rankIndex(c.rank) < rankIndex(currentTrumpInTrick.card.rank),
       );
       if (higherTrumps.length > 0) {
-        return lowestAmong(higherTrumps);
+        return lowestCard(higherTrumps);
       }
     }
   }
 
   const nonTrump = legal.filter((c) => trump === null || c.suit !== trump);
   if (nonTrump.length > 0) {
-    return discardFromWeakestSuit(nonTrump, obs);
+    return discardFromWeakestSuit(nonTrump);
   }
 
   return lowestCard(legal);
 }
 
+/** Finds a legal card that is the highest remaining in its suit — prefers non-trump winners. */
 function findGuaranteedWinner(legal: Card[], obs: BotObservation): Card | null {
   const { trump, cardsPlayed, myHand } = obs;
 
@@ -163,6 +163,7 @@ function findGuaranteedWinner(legal: Card[], obs: BotObservation): Card | null {
   return null;
 }
 
+/** True if all cards that outrank this one in its suit are accounted for (played or in our hand). */
 function isHighestRemaining(
   card: Card,
   cardsPlayed: Card[],
@@ -181,11 +182,13 @@ function isHighestRemaining(
   return higherInSuit.length >= totalHigherPossible;
 }
 
+/** Returns how many cards in the deck outrank this card within its suit (rankIndex is 0 for A). */
 function countCardsHigherInSuit(card: Card): number {
   const myRank = rankIndex(card.rank);
   return myRank;
 }
 
+/** Finds the lowest-ranked card that beats the current trick winner — the "cheapest" win. */
 function findCheapestWinner(
   legal: Card[],
   trick: TrickCard[],
@@ -201,6 +204,7 @@ function findCheapestWinner(
   return winners[0];
 }
 
+/** Steals a trick from an opponent who is exactly one trick away from making their bid. */
 function findBlockingPlay(
   legal: Card[],
   trick: TrickCard[],
@@ -228,6 +232,7 @@ function findBlockingPlay(
   return null;
 }
 
+/** Returns the card currently winning the trick, accounting for trump and led suit. */
 function currentWinningCard(trick: TrickCard[], trump: Trump): Card | null {
   if (trick.length === 0) return null;
   const ledSuit = trick[0].card.suit;
@@ -242,6 +247,7 @@ function currentWinningCard(trick: TrickCard[], trump: Trump): Card | null {
   return best;
 }
 
+/** True if card `a` beats card `b` given the led suit and trump. Trump > led suit > off-suit. */
 function beatsCard(a: Card, b: Card, ledSuit: Suit, trump: Trump): boolean {
   const aIsTrump = trump !== null && a.suit === trump;
   const bIsTrump = trump !== null && b.suit === trump;
@@ -258,6 +264,7 @@ function beatsCard(a: Card, b: Card, ledSuit: Suit, trump: Trump): boolean {
   return false;
 }
 
+/** Returns the cards belonging to the suit with the most cards. */
 function findLongestSuit(cards: Card[]): Card[] {
   const bySuit = groupBySuit(cards);
   let longest: Card[] = [];
@@ -269,6 +276,7 @@ function findLongestSuit(cards: Card[]): Card[] {
   return longest;
 }
 
+/** Returns the cards belonging to the shortest non-trump suit. */
 function findShortestNonTrumpSuit(cards: Card[], trump: Trump): Card[] {
   const bySuit = groupBySuit(cards);
   let shortest: Card[] = [];
@@ -284,7 +292,8 @@ function findShortestNonTrumpSuit(cards: Card[], trump: Trump): Card[] {
   return shortest;
 }
 
-function discardFromWeakestSuit(cards: Card[], obs: BotObservation): Card {
+/** Discards the lowest card from the suit with the fewest cards — thins weak suits first. */
+function discardFromWeakestSuit(cards: Card[]): Card {
   const bySuit = groupBySuit(cards);
   let weakest: Card[] = cards;
   let weakestLen = Infinity;
@@ -298,6 +307,7 @@ function discardFromWeakestSuit(cards: Card[], obs: BotObservation): Card {
   return lowestCard(weakest);
 }
 
+/** Groups cards by suit, initializing all four suits to empty arrays. */
 function groupBySuit(cards: Card[]): Map<Suit, Card[]> {
   const result = new Map<Suit, Card[]>();
   for (const suit of SUITS) {
@@ -309,14 +319,12 @@ function groupBySuit(cards: Card[]): Map<Suit, Card[]> {
   return result;
 }
 
+/** Returns the highest-ranked card (lowest rankIndex = strongest). */
 function highestInSuit(cards: Card[]): Card {
   return [...cards].sort((a, b) => rankIndex(a.rank) - rankIndex(b.rank))[0];
 }
 
+/** Returns the lowest-ranked card (highest rankIndex = weakest). */
 function lowestCard(cards: Card[]): Card {
   return [...cards].sort((a, b) => rankIndex(b.rank) - rankIndex(a.rank))[0];
-}
-
-function lowestAmong(cards: Card[]): Card {
-  return lowestCard(cards);
 }

@@ -155,6 +155,7 @@ Build a `BotObservation` from `PlayerView` at each decision point:
 
 ```typescript
 interface BotObservation {
+  myPlayerId: PlayerId;
   myHand: Card[];
   trump: Trump;
   myBid: BidValue | null;
@@ -164,12 +165,14 @@ interface BotObservation {
   // Derived from trick history
   knownVoids: Map<PlayerId, Set<Suit>>;   // opponent failed to follow suit
   cardsPlayed: Card[];                     // all cards seen
-  cardsRemaining: number;                  // per opponent
+  cardsRemaining: Map<PlayerId, number>;   // per opponent
   highCardsOut: Map<Suit, Card[]>;         // high cards not yet played and not in hand
 
-  // From premium bid info
+  // From premium bid info and game state
   opponentBids: Map<PlayerId, { bid: BidValue; tricksWon: number } | null>;
   opponentRevealedHands: Map<PlayerId, Card[] | null>;
+  premiumBid: PremiumBidState;             // current premium bid state
+  cumulativeScores: Record<PlayerId, number>; // running game scores
 }
 ```
 
@@ -193,9 +196,10 @@ packages/bot/src/
 ├── world-sampler.ts      # sampleWorld(): generate valid card distributions
 ```
 
-Tests go alongside sources (matching the game engine convention):
+Tests go in a sibling `tests/` directory (matching the game engine convention):
 
 ```
+packages/bot/tests/
 ├── hand-evaluator.test.ts
 ├── bid-selector.test.ts
 ├── card-player.test.ts
@@ -365,7 +369,7 @@ When `config.randomDowngradeRate > 0`, after the rule engine selects a card, the
 
 ### Implementation
 
-`playCardRuleBased(hand: Card[], trick: TrickCard[], observation: BotObservation, config: BotConfig, rng: () => number): Card`
+`playCardRuleBased(hand: Card[], currentTrick: Trick | null, observation: BotObservation, config: BotConfig, rng: () => number, legalMoves?: Card[]): Card`
 
 This function is also called by PIMC for its simulations (using Medium config), so it must be fast and stateless. No allocations in hot paths where possible.
 
@@ -394,9 +398,9 @@ This function is also called by PIMC for its simulations (using Medium config), 
 
 ### Implementation
 
-`makePremiumCall(view: PlayerView, observation: BotObservation, config: BotConfig, rng: () => number): PremiumBidCall`
+`makePremiumCall(observation: BotObservation, config: BotConfig, rng: () => number, expectedTricks: number, pimcConfidence?: number): PremiumBidCall`
 
-Returns `"pass"`, `"declare"`, or `"reveal"`.
+Takes only `BotObservation` (no `PlayerView`). `expectedTricks` is the value computed during bid selection — avoids redundant recomputation. `pimcConfidence` is supplied by Hard's PIMC pass. Returns `"pass"`, `"declare"`, or `"reveal"`.
 
 ---
 

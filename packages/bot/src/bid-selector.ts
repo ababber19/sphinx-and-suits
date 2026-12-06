@@ -4,6 +4,7 @@ import { calculateBidValue } from "@ninety-nine/game-engine";
 import { estimateTricks } from "./hand-evaluator.js";
 import type { BotConfig } from "./types.js";
 
+/** One evaluated discard option: the 3 bid cards, resulting bid, remaining playing hand, and how well the hand strength matches the bid. */
 export interface BidCandidate {
   bidCards: [Card, Card, Card];
   bidValue: BidValue;
@@ -12,6 +13,7 @@ export interface BidCandidate {
   score: number;
 }
 
+/** Evaluates discard options and returns the one whose bid value best matches the playing hand's estimated trick count. Easy samples ~50 discards; Medium/Hard evaluate all 220. */
 export function selectBidCards(
   hand: Card[],
   trump: Trump,
@@ -34,6 +36,7 @@ export function selectBidCards(
   return { bidCards: best.bidCards, expectedTricks: best.estimatedTricks };
 }
 
+/** Generates discard combinations (all or sampled), evaluates each by computing bid value and hand strength, and scores by gap. */
 function generateCandidates(
   hand: Card[],
   trump: Trump,
@@ -66,6 +69,7 @@ function generateCandidates(
   return candidates;
 }
 
+/** Generates all C(n, k) index combinations via recursive enumeration. */
 function enumerateCombinations(n: number, k: number): number[][] {
   const result: number[][] = [];
   const combo: number[] = [];
@@ -86,6 +90,7 @@ function enumerateCombinations(n: number, k: number): number[][] {
   return result;
 }
 
+/** Randomly samples `count` combinations from the full set via Fisher-Yates shuffle. */
 function sampleCombinations(
   all: number[][],
   count: number,

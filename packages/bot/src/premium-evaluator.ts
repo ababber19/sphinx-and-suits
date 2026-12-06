@@ -1,38 +1,38 @@
-import type { PremiumBidCall, PlayerView } from "@ninety-nine/types";
-import { estimateTricks } from "./hand-evaluator.js";
+import type { PremiumBidCall } from "@ninety-nine/types";
 import type { BotConfig, BotObservation } from "./types.js";
 
+/** Decides whether to pass, declare, or reveal based on difficulty config and game state. */
 export function makePremiumCall(
-  view: PlayerView,
   observation: BotObservation,
   config: BotConfig,
   _rng: () => number,
+  expectedTricks: number,
   pimcConfidence?: number,
 ): PremiumBidCall {
   if (!config.premiumBidsEnabled) return "pass";
   if (observation.myBid === null) return "pass";
 
-  const opponentAlreadyDeclared = view.premiumBid.holder !== null &&
-    view.premiumBid.holder !== view.playerId;
+  const opponentAlreadyDeclared = observation.premiumBid.holder !== null &&
+    observation.premiumBid.holder !== observation.myPlayerId;
 
   if (config.usePimc && pimcConfidence !== undefined) {
-    return decidePimcPremium(pimcConfidence, config, observation, view, opponentAlreadyDeclared);
+    return decidePimcPremium(pimcConfidence, config, observation, opponentAlreadyDeclared);
   }
 
-  return decideHeuristicPremium(view, observation, config, opponentAlreadyDeclared);
+  return decideHeuristicPremium(observation, config, expectedTricks, opponentAlreadyDeclared);
 }
 
+/** Hard-only: decides premium call using PIMC win-rate confidence against risk-adjusted thresholds. */
 function decidePimcPremium(
   confidence: number,
   config: BotConfig,
   observation: BotObservation,
-  view: PlayerView,
   opponentAlreadyDeclared: boolean,
 ): PremiumBidCall {
   let declareThreshold = config.declareThreshold;
   let revealThreshold = config.revealThreshold;
 
-  const riskAdjustment = computeRiskAdjustment(view, observation);
+  const riskAdjustment = computeRiskAdjustment(observation);
   declareThreshold -= riskAdjustment * 0.05;
   revealThreshold -= riskAdjustment * 0.05;
 
@@ -46,31 +46,32 @@ function decidePimcPremium(
   return "pass";
 }
 
+/** Medium: declares if the gap between expected tricks and bid is within a risk-adjusted threshold. */
 function decideHeuristicPremium(
-  view: PlayerView,
   observation: BotObservation,
   config: BotConfig,
+  expectedTricks: number,
   opponentAlreadyDeclared: boolean,
 ): PremiumBidCall {
   if (opponentAlreadyDeclared) return "pass";
   if (observation.myBid === null) return "pass";
 
-  const estimated = estimateTricks(observation.myHand, observation.trump, false);
-  const gap = Math.abs(estimated - observation.myBid);
+  const gap = Math.abs(expectedTricks - observation.myBid);
 
   let threshold = config.declareThreshold;
-  const riskAdj = computeRiskAdjustment(view, observation);
+  const riskAdj = computeRiskAdjustment(observation);
   threshold -= riskAdj * 0.1;
 
   if (gap <= threshold) return "declare";
   return "pass";
 }
 
-function computeRiskAdjustment(view: PlayerView, observation: BotObservation): number {
-  const myScore = view.cumulativeScores[view.playerId] ?? 0;
+/** Returns -1, 0, or 1 based on score deficit — behind by 30+ encourages risk, ahead discourages. */
+function computeRiskAdjustment(observation: BotObservation): number {
+  const myScore = observation.cumulativeScores[observation.myPlayerId] ?? 0;
   let maxOpponentScore = 0;
-  for (const opp of view.opponents) {
-    const oppScore = view.cumulativeScores[opp.playerId] ?? 0;
+  for (const oppId of observation.opponentBids.keys()) {
+    const oppScore = observation.cumulativeScores[oppId] ?? 0;
     if (oppScore > maxOpponentScore) maxOpponentScore = oppScore;
   }
 

@@ -1,8 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Card, Suit, PlayerId } from "@ninety-nine/types";
-import { SUITS, RANKS } from "@ninety-nine/types";
-import { sampleWorld } from "./world-sampler.js";
-import type { BotObservation } from "./types.js";
+import { sampleWorld } from "../src/world-sampler.js";
+import type { BotObservation } from "../src/types.js";
 
 function c(notation: string): Card {
   const suitMap: Record<string, Card["suit"]> = {

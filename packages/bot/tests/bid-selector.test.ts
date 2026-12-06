@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Card } from "@ninety-nine/types";
 import { calculateBidValue } from "@ninety-nine/game-engine";
-import { selectBidCards, _generateCandidates } from "./bid-selector.js";
+import { selectBidCards, _generateCandidates } from "../src/bid-selector.js";
 
 function c(notation: string): Card {
   const suitMap: Record<string, Card["suit"]> = {
@@ -136,7 +136,7 @@ describe("selectBidCards", () => {
     expect(result1.expectedTricks).toBe(result2.expectedTricks);
   });
 
-  it("easy produces different results with same seed due to sampling", () => {
+  it("easy is deterministic with same seed", () => {
     const hand = [
       c("Ah"), c("Kh"), c("Qh"), c("Jh"),
       c("As"), c("Ks"), c("Qs"),
@@ -147,6 +147,32 @@ describe("selectBidCards", () => {
     const result1 = selectBidCards(hand, "hearts", EASY_CONFIG_PARTIAL, seededRng(42));
     const result2 = selectBidCards(hand, "hearts", EASY_CONFIG_PARTIAL, seededRng(42));
     expect(result1.bidCards).toEqual(result2.bidCards);
+  });
+
+  it("breaks ties by higher estimatedTricks", () => {
+    // Two discards both score 0 (perfect match) but with different estimatedTricks:
+    //   Discard [Ah, Qd, 6s] → bid=3, est=3.0, score=-|3.0-3|=0
+    //   Discard [Ah, Ad, Kd] → bid=2, est=2.0, score=-|2.0-2|=0
+    // Tiebreak should pick est=3.0 (the stronger playing hand).
+    const hand = [
+      c("Ah"), c("Kh"), c("Qs"), c("Js"),
+      c("Ad"), c("Kd"), c("Qd"),
+      c("9c"), c("8c"), c("7c"), c("6c"), c("6s"),
+    ];
+    const rng = seededRng(42);
+    const result = selectBidCards(hand, "hearts", MEDIUM_CONFIG_PARTIAL, rng);
+
+    expect(result.expectedTricks).toBeCloseTo(3.0, 1);
+    const bidValue = calculateBidValue(result.bidCards);
+    expect(bidValue).toBe(3);
+  });
+
+  it("returns fallback when hand size is wrong", () => {
+    const hand = [c("Ah"), c("Kh"), c("Qh")];
+    const rng = seededRng(42);
+    const result = selectBidCards(hand, "hearts", MEDIUM_CONFIG_PARTIAL, rng);
+    expect(result.bidCards).toEqual([hand[0], hand[1], hand[2]]);
+    expect(result.expectedTricks).toBe(0);
   });
 
   it("handles no-trump (null) correctly", () => {

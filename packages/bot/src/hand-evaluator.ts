@@ -1,6 +1,7 @@
-import type { Card, Suit, Rank, Trump } from "@ninety-nine/types";
+import type { Card, Suit, Trump } from "@ninety-nine/types";
 import { SUITS } from "@ninety-nine/types";
 
+/** Base trick value per rank for non-trump cards. Ranks not listed (10 and below) contribute 0. */
 const NON_TRUMP_VALUES: Record<string, number> = {
   A: 0.9,
   K: 0.6,
@@ -8,6 +9,7 @@ const NON_TRUMP_VALUES: Record<string, number> = {
   J: 0.1,
 };
 
+/** Trick value per rank for trump cards. All 9 ranks have value — low trumps can win by ruffing. */
 const TRUMP_VALUES: Record<string, number> = {
   A: 0.95,
   K: 0.80,
@@ -20,6 +22,7 @@ const TRUMP_VALUES: Record<string, number> = {
   "6": 0.03,
 };
 
+/** Estimates how many tricks a 9-card hand can win. Simplified mode (Easy) uses only card values; full mode (Medium/Hard) adds suit distribution adjustments. */
 export function estimateTricks(
   hand: Card[],
   trump: Trump,
@@ -31,6 +34,7 @@ export function estimateTricks(
   return estimateFull(hand, trump);
 }
 
+/** Easy-mode evaluator: sums card values with no distribution adjustments. */
 function estimateSimplified(hand: Card[], trump: Trump): number {
   let total = 0;
 
@@ -45,6 +49,7 @@ function estimateSimplified(hand: Card[], trump: Trump): number {
   return total;
 }
 
+/** Full evaluator: card values plus distribution bonuses for voids, singletons, long suits, and long trump. Returns raw card values only when trump is null (first round). */
 function estimateFull(hand: Card[], trump: Trump): number {
   let total = 0;
 

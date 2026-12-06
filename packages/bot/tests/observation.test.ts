@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import type { PlayerView, Trick, TrickCard, OpponentView } from "@ninety-nine/types";
-import { buildObservation } from "./observation.js";
+import type { PlayerView, Trick, OpponentView } from "@ninety-nine/types";
+import { buildObservation } from "../src/observation.js";
 
 function c(notation: string): { suit: "clubs" | "hearts" | "spades" | "diamonds"; rank: "A" | "K" | "Q" | "J" | "10" | "9" | "8" | "7" | "6" } {
   const suitMap: Record<string, "clubs" | "hearts" | "spades" | "diamonds"> = {
@@ -15,8 +15,9 @@ function c(notation: string): { suit: "clubs" | "hearts" | "spades" | "diamonds"
 }
 
 function createTestView(overrides: Partial<PlayerView> = {}): PlayerView {
-  return {
+  return ({
     playerId: "p1",
+    name: "Bot 1",
     hand: [],
     bidCards: null,
     bid: null,
@@ -34,6 +35,7 @@ function createTestView(overrides: Partial<PlayerView> = {}): PlayerView {
     turnIndex: 0,
     isMyTurn: true,
     legalMoves: null,
+    validPremiumCalls: null,
     premiumBid: { holder: null, type: null },
     cumulativeScores: { p1: 0, p2: 0, p3: 0 },
     roundHistory: [],
@@ -41,7 +43,7 @@ function createTestView(overrides: Partial<PlayerView> = {}): PlayerView {
     winnerId: null,
     isTiebreaker: false,
     ...overrides,
-  };
+  }) as PlayerView;
 }
 
 describe("buildObservation", () => {

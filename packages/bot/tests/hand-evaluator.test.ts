@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { Card } from "@ninety-nine/types";
-import { estimateTricks } from "./hand-evaluator.js";
+import { estimateTricks } from "../src/hand-evaluator.js";
 
 function c(notation: string): Card {
   const suitMap: Record<string, Card["suit"]> = {
@@ -58,16 +58,38 @@ describe("estimateTricks (full)", () => {
     const hand = [c("Ah"), c("Kh"), c("Qh"), c("As"), c("Ks"), c("Qs"), c("Ac"), c("Kc"), c("6d")];
     const full = estimateTricks(hand, "hearts", false);
     const simplified = estimateTricks(hand, "hearts", true);
-    // Full should add singleton bonus (+0.2)
     expect(full - simplified).toBeCloseTo(0.2, 1);
+  });
+
+  it("void gives no bonus when hand has no trumps", () => {
+    // trump=diamonds, hand has 0 diamonds (no trumps) and is void in clubs
+    // 5 spades, 4 hearts, 0 clubs, 0 diamonds
+    const hand = [c("As"), c("Ks"), c("Qs"), c("Js"), c("Ts"), c("Ah"), c("Kh"), c("Qh"), c("Jh")];
+    const full = estimateTricks(hand, "diamonds", false);
+    const simplified = estimateTricks(hand, "diamonds", true);
+    // spades 5 → +0.6, hearts 4 → +0.3, clubs void but trumpCount=0 → no bonus
+    // If void bonus applied, delta would be 0.9 + 0.5 = 1.4
+    expect(full - simplified).toBeCloseTo(0.9, 1);
   });
 
   it("adds bonus for long non-trump suit (4 cards)", () => {
     const hand = [c("Ah"), c("Kh"), c("As"), c("Ks"), c("Qs"), c("Js"), c("Ac"), c("Kc"), c("Qc")];
     const result = estimateTricks(hand, "hearts", false);
-    // 4 spades → +0.3 distribution bonus
     const simplified = estimateTricks(hand, "hearts", true);
     expect(result).toBeGreaterThan(simplified);
+  });
+
+  it("adds larger bonus for long non-trump suit (5+ cards)", () => {
+    // 5 spades, 2 hearts (trump), 2 clubs, 0 diamonds
+    const hand5 = [c("As"), c("Ks"), c("Qs"), c("Js"), c("9s"), c("Ah"), c("Kh"), c("Ac"), c("Kc")];
+    // 4 spades, 2 hearts (trump), 2 clubs, 1 diamond
+    const hand4 = [c("As"), c("Ks"), c("Qs"), c("Js"), c("Ah"), c("Kh"), c("Ac"), c("Kc"), c("6d")];
+    const result5 = estimateTricks(hand5, "hearts", false);
+    const result4 = estimateTricks(hand4, "hearts", false);
+    // 5-card suit gets +0.6 vs 4-card suit's +0.3, and 9s adds 0 card value,
+    // but hand5 gains a diamond void (+0.5) and loses the singleton (+0.2),
+    // so hand5's distribution is higher overall
+    expect(result5).toBeGreaterThan(result4);
   });
 
   it("adds bonus for long trump (4+ trumps)", () => {

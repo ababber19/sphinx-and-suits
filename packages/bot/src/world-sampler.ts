@@ -1,8 +1,9 @@
 import type { Card, Suit, PlayerId } from "@ninety-nine/types";
-import { SUITS, RANKS, DECK_SIZE } from "@ninety-nine/types";
+import { SUITS, RANKS } from "@ninety-nine/types";
 import { cardEquals } from "@ninety-nine/game-engine";
 import type { BotObservation } from "./types.js";
 
+// used for hard implementation
 export interface SampledWorld {
   hands: Map<PlayerId, Card[]>;
 }

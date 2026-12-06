@@ -3,9 +3,9 @@
   "compilerOptions": {
     "composite": true,
     "outDir": "./dist",
-    "rootDir": "./src"
+    "rootDir": "."
   },
-  "include": ["src"],
+  "include": ["src", "tests"],
   "references": [
     { "path": "../types" },
     { "path": "../game-engine" }

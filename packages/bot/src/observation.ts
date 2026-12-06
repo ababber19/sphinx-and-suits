@@ -1,20 +1,21 @@
-import type { Card, Suit, PlayerId, PlayerView, Trump } from "@ninety-nine/types";
-import { SUITS, RANKS, TRICKS_PER_DEAL } from "@ninety-nine/types";
-import { cardEquals, rankIndex } from "@ninety-nine/game-engine";
+import type { Card, Suit, PlayerId, PlayerView, BidValue } from "@ninety-nine/types";
+import { SUITS, RANKS, TRICKS_PER_ROUND } from "@ninety-nine/types";
 import type { BotObservation } from "./types.js";
 
+/** Derives a self-contained BotObservation snapshot from the player's current view. */
 export function buildObservation(view: PlayerView): BotObservation {
   const cardsPlayed = collectCardsPlayed(view);
   const knownVoids = detectVoids(view);
   const cardsRemaining = computeCardsRemaining(view);
   const myTricksWon = countMyTricks(view);
   const completedTrickCount = view.completedTricks.length;
-  const tricksRemaining = TRICKS_PER_DEAL - completedTrickCount;
-  const highCardsOut = computeHighCardsOut(view.hand, cardsPlayed, view.trump);
+  const tricksRemaining = TRICKS_PER_ROUND - completedTrickCount;
+  const highCardsOut = computeHighCardsOut(view.hand, cardsPlayed);
   const opponentBids = extractOpponentBids(view);
   const opponentRevealedHands = extractRevealedHands(view);
 
   return {
+    myPlayerId: view.playerId,
     myHand: view.hand,
     trump: view.trump,
     myBid: view.bid,
@@ -26,9 +27,12 @@ export function buildObservation(view: PlayerView): BotObservation {
     highCardsOut,
     opponentBids,
     opponentRevealedHands,
+    premiumBid: view.premiumBid,
+    cumulativeScores: view.cumulativeScores,
   };
 }
 
+/** Gathers every card played so far — completed tricks plus the current trick in progress. */
 function collectCardsPlayed(view: PlayerView): Card[] {
   const played: Card[] = [];
   for (const trick of view.completedTricks) {
@@ -44,6 +48,7 @@ function collectCardsPlayed(view: PlayerView): Card[] {
   return played;
 }
 
+/** Infers opponent voids by finding tricks where they didn't follow the led suit. */
 function detectVoids(view: PlayerView): Map<PlayerId, Set<Suit>> {
   const voids = new Map<PlayerId, Set<Suit>>();
 
@@ -51,7 +56,11 @@ function detectVoids(view: PlayerView): Map<PlayerId, Set<Suit>> {
     voids.set(opp.playerId, new Set());
   }
 
-  for (const trick of view.completedTricks) {
+  const allTricks = view.currentTrick
+    ? [...view.completedTricks, view.currentTrick]
+    : view.completedTricks;
+
+  for (const trick of allTricks) {
     if (trick.cards.length === 0) continue;
     const ledSuit = trick.cards[0].card.suit;
     for (let i = 1; i < trick.cards.length; i++) {
@@ -62,19 +71,10 @@ function detectVoids(view: PlayerView): Map<PlayerId, Set<Suit>> {
     }
   }
 
-  if (view.currentTrick && view.currentTrick.cards.length > 0) {
-    const ledSuit = view.currentTrick.cards[0].card.suit;
-    for (let i = 1; i < view.currentTrick.cards.length; i++) {
-      const tc = view.currentTrick.cards[i];
-      if (tc.playerId !== view.playerId && tc.card.suit !== ledSuit) {
-        voids.get(tc.playerId)?.add(ledSuit);
-      }
-    }
-  }
-
   return voids;
 }
 
+/** Returns the number of cards each opponent still holds (from OpponentView.cardCount). */
 function computeCardsRemaining(view: PlayerView): Map<PlayerId, number> {
   const remaining = new Map<PlayerId, number>();
   for (const opp of view.opponents) {
@@ -83,6 +83,7 @@ function computeCardsRemaining(view: PlayerView): Map<PlayerId, number> {
   return remaining;
 }
 
+/** Counts how many completed tricks this player has won. */
 function countMyTricks(view: PlayerView): number {
   let count = 0;
   for (const trick of view.completedTricks) {
@@ -93,18 +94,13 @@ function countMyTricks(view: PlayerView): number {
   return count;
 }
 
+/** Finds A/K/Q cards per suit that are neither in our hand nor already played — still out in opponents' hands. */
 function computeHighCardsOut(
   myHand: Card[],
   cardsPlayed: Card[],
-  trump: Trump,
 ): Map<Suit, Card[]> {
   const highRanks = new Set(["A", "K", "Q"]);
   const result = new Map<Suit, Card[]>();
-
-  for (const suit of SUITS) {
-    result.set(suit, []);
-  }
-
   const inHandOrPlayed = new Set<string>();
   for (const card of myHand) {
     inHandOrPlayed.add(`${card.rank}-${card.suit}`);
@@ -128,10 +124,11 @@ function computeHighCardsOut(
   return result;
 }
 
+/** Extracts each opponent's bid value and tricks won (null if they haven't bid yet). */
 function extractOpponentBids(
   view: PlayerView,
-): Map<PlayerId, { bid: number; tricksWon: number } | null> {
-  const bids = new Map<PlayerId, { bid: number; tricksWon: number } | null>();
+): Map<PlayerId, { bid: BidValue; tricksWon: number } | null> {
+  const bids = new Map<PlayerId, { bid: BidValue; tricksWon: number } | null>();
   for (const opp of view.opponents) {
     if (opp.bid !== null) {
       bids.set(opp.playerId, { bid: opp.bid, tricksWon: opp.tricksWon });
@@ -142,6 +139,7 @@ function extractOpponentBids(
   return bids;
 }
 
+/** Extracts opponent hands that have been revealed via premium bid (null if still hidden). */
 function extractRevealedHands(
   view: PlayerView,
 ): Map<PlayerId, Card[] | null> {

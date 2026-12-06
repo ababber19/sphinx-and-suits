@@ -4,11 +4,15 @@ import type {
   PlayerId,
   BidValue,
   Trump,
-  PremiumBidCall,
+  PremiumBidState,
   PlayerAction,
   BotDifficulty,
 } from "@ninety-nine/types";
 
+/**
+ * Configuration that controls bot behavior across all three difficulty levels.
+ * One engine, three configs — difficulty is data-driven, not separate codebases.
+ */
 export interface BotConfig {
   difficulty: BotDifficulty;
 
@@ -101,7 +105,12 @@ export const BOT_CONFIGS: Record<BotDifficulty, BotConfig> = {
   hard: HARD_CONFIG,
 };
 
+/**
+ * Snapshot of everything the bot can observe at a decision point.
+ * Derived fresh from PlayerView each time — no accumulated state.
+ */
 export interface BotObservation {
+  myPlayerId: PlayerId;
   myHand: Card[];
   trump: Trump;
   myBid: BidValue | null;
@@ -115,8 +124,12 @@ export interface BotObservation {
 
   opponentBids: Map<PlayerId, { bid: BidValue; tricksWon: number } | null>;
   opponentRevealedHands: Map<PlayerId, Card[] | null>;
+
+  premiumBid: PremiumBidState;
+  cumulativeScores: Record<PlayerId, number>;
 }
 
+/** The bot's chosen action plus optional debug metadata for tuning/logging. */
 export interface BotDecision {
   action: PlayerAction;
   debug?: {
