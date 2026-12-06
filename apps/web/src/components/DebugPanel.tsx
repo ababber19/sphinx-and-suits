@@ -1,21 +1,18 @@
 import { Fragment } from "react";
 import { useGameStore } from "../store/gameStore";
+import type { BotMode } from "../store/gameStore";
 import styles from "./DebugPanel.module.css";
 
-/**
- * Sidebar panel for debug mode: player switcher, game state readout, action log,
- * and manual phase advancement. Visible only when debug mode is active.
- */
 export function DebugPanel() {
   const {
     gameState,
     controlledPlayer,
     actionLog,
-    autoBots,
+    botModes,
     switchPlayer,
     finishRound,
     beginRound,
-    toggleAutoBots,
+    setBotMode,
   } = useGameStore();
 
   const round = gameState?.currentRound ?? null;
@@ -50,15 +47,22 @@ export function DebugPanel() {
       </div>
 
       <div className={styles.section}>
-        <div className={styles.toggleRow}>
-          <span className={styles.sectionTitle}>Auto Bots</span>
-          <button
-            className={[styles.toggle, autoBots && styles.playerButtonActive].filter(Boolean).join(" ")}
-            onClick={toggleAutoBots}
-          >
-            {autoBots ? "On" : "Off"}
-          </button>
-        </div>
+        <span className={styles.sectionTitle}>Bot Modes</span>
+        {players.map((p) => (
+          <div key={p.id} className={styles.botModeRow}>
+            <span className={styles.stateLabel}>{p.name}</span>
+            <select
+              className={styles.botModeSelect}
+              value={botModes[p.id] ?? "manual"}
+              onChange={(e) => setBotMode(p.id, e.target.value as BotMode)}
+            >
+              <option value="manual">Manual</option>
+              <option value="random">Random</option>
+              <option value="easy">Easy</option>
+              <option value="medium">Medium</option>
+            </select>
+          </div>
+        ))}
       </div>
 
       <div className={styles.section}>

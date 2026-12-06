@@ -31,10 +31,19 @@
 }
 
 .selected {
-  transform: translateY(-12px);
+  transform: translateY(-20px);
   box-shadow:
     0 4px 16px rgba(0, 0, 0, 0.5),
-    0 0 0 2px var(--accent-gold);
+    0 0 0 2px var(--accent-gold),
+    0 0 12px rgba(212, 168, 83, 0.5);
+}
+
+.selected.clickable:hover {
+  transform: translateY(-22px);
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.5),
+    0 0 0 2px var(--accent-gold),
+    0 0 12px rgba(212, 168, 83, 0.5);
 }
 
 .dimmed {

@@ -85,7 +85,7 @@ export function toPlayerView(state: GameState, playerId: PlayerId): PlayerView {
         visibleBid = p.bid;
       }
 
-      if (premiumHolder === p.playerId && premiumType !== null) {
+      if (premiumHolder === p.playerId && premiumType !== null && round.phase !== "premiumBidding") {
         visibleBidCards = p.bidCards;
         visibleBid = p.bid;
 

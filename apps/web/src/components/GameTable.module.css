@@ -122,6 +122,18 @@
   color: var(--text-primary);
 }
 
+.trumpIndicator {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.trumpSuit {
+  font-size: 1.1em;
+  margin-right: 4px;
+}
+
 .dealingContinue {
   padding: var(--space-sm) var(--space-lg);
   border: 1px solid var(--accent-gold);

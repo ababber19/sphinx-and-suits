@@ -85,26 +85,26 @@
   line-height: 1.4;
 }
 
-.toggleRow {
+.botModeRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-sm);
 }
 
-.toggle {
+.botModeSelect {
   padding: var(--space-xs) var(--space-sm);
   border: 1px solid var(--bg-surface);
   border-radius: 4px;
   background: var(--bg-primary);
-  color: var(--text-secondary);
-  cursor: pointer;
+  color: var(--text-primary);
   font-size: var(--font-size-sm);
   font-family: var(--font-stack);
+  cursor: pointer;
 }
 
-.toggle:hover {
+.botModeSelect:hover {
   border-color: var(--accent-gold-dim);
-  color: var(--text-primary);
 }
 
 .continueButton {

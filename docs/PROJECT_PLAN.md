@@ -172,6 +172,15 @@ Implemented the complete game engine as pure stateless TypeScript functions. Eve
 
 **Goal:** Build the React game UI in `apps/web` and get a fully playable single-player game against bots in the browser. No server, no multiplayer yet. See `tech-stack.md` for framework, animation, and state management choices.
 
+**Open issues (2026-12-06):**
+1. Card hover flaky on second round — hovering over cards during bidding stops working from round 2 onwards. Seemed to self-resolve after tabbing away and back — may be a React re-render or CSS state issue.
+
+**Resolved issues:**
+- ~~Premium bid results not shown~~ — Added styled badges (declare/reveal/pass/overcalled) to PlayerZone with proper visibility during and after premium bidding.
+- ~~Declare reveals cards too early~~ — Added phase guard in `toPlayerView` so cards are only revealed after the premium bidding round resolves.
+- ~~Selected bid cards indistinguishable from hovered~~ — Widened height gap (hover -6px, selected -20px) and added gold glow on selected cards.
+- ~~Trump suit not clearly displayed~~ — Added trump indicator (suit symbol + name) centered above the trick area, visible from bidding through scoring.
+
 ### Phase 9: Game Server
 
 **Goal:** Build the multiplayer backend in `apps/server`. Server-authoritative game state, room management, matchmaking, and persistence to PostgreSQL/Redis. See `tech-stack.md` for backend choices and `rules.md` for hidden information rules (bid secrecy).

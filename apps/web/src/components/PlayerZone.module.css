@@ -49,6 +49,40 @@
   font-size: var(--font-size-sm);
 }
 
+.premiumDeclare,
+.premiumReveal,
+.premiumPass,
+.premiumOvercalled {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  text-transform: capitalize;
+  padding: 1px 8px;
+  border-radius: 4px;
+}
+
+.premiumDeclare {
+  color: var(--accent-gold);
+  border: 1px solid var(--accent-gold);
+}
+
+.premiumReveal {
+  color: var(--bg-primary);
+  background: var(--accent-gold);
+  border: 1px solid var(--accent-gold);
+}
+
+.premiumPass {
+  color: var(--text-secondary);
+  opacity: 0.6;
+}
+
+.premiumOvercalled {
+  color: var(--text-secondary);
+  border: 1px solid var(--text-secondary);
+  opacity: 0.35;
+  text-decoration: line-through;
+}
+
 .bidCards {
   --card-width: calc(var(--card-width-down) * 0.9);
   opacity: 0.85;

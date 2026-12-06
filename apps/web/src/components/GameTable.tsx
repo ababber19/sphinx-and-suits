@@ -45,6 +45,7 @@ export function GameTable() {
     playerView,
     debugMode,
     controlledPlayer,
+    botModes,
     dispatch,
     finishRound,
     beginRound,
@@ -106,12 +107,14 @@ export function GameTable() {
     (p) => p.playerId === controlledPlayer,
   );
 
-  const isBidding = phase === "bidding" && playerView.bidCards === null;
-  const isPlaying = phase === "playing" && playerView.isMyTurn;
+  const controlledIsManual = !botModes[controlledPlayer] || botModes[controlledPlayer] === "manual";
+  const isBidding = phase === "bidding" && playerView.bidCards === null && controlledIsManual;
+  const isPlaying = phase === "playing" && playerView.isMyTurn && controlledIsManual;
   const isPremiumBidding =
     phase === "premiumBidding" &&
     playerView.validPremiumCalls != null &&
-    playerView.validPremiumCalls.length > 0;
+    playerView.validPremiumCalls.length > 0 &&
+    controlledIsManual;
 
   /** During bidding: toggles bid card selection. During playing: dispatches playCard. */
   function handleCardClick(card: CardType) {
@@ -150,6 +153,8 @@ export function GameTable() {
     tricksWon: controlledHandState?.tricksWon ?? 0,
     bid: playerView.bid,
     premiumCall: playerView.premiumCall,
+    premiumBid: playerView.premiumBid,
+    phase,
     faceDown: false,
     legalCards: playerView.legalMoves,
     selectedCards: isBidding ? selectedCards : undefined,
@@ -179,6 +184,8 @@ export function GameTable() {
         tricksWon: handState.tricksWon,
         bid: handState.bid,
         premiumCall: handState.premiumCall,
+        premiumBid: round?.premiumBid ?? { holder: null, type: null },
+        phase,
         faceDown: false,
         bidCards: handState.bidCards,
         bidCardsFaceDown: false,
@@ -201,6 +208,8 @@ export function GameTable() {
       tricksWon: opponentView?.tricksWon ?? 0,
       bid: opponentView?.bid ?? null,
       premiumCall: opponentView?.premiumCall ?? null,
+      premiumBid: playerView!.premiumBid,
+      phase,
       faceDown: !hasVisibleHand,
       bidCards: hasVisibleBid
         ? opponentView!.bidCards
@@ -223,6 +232,20 @@ export function GameTable() {
           <PlayerZone {...rightProps} />
         </div>
         <div className={styles.trickArea}>
+          {round && phase !== "dealing" && (
+            <div className={styles.trumpIndicator}>
+              {round.trump ? (
+                <>
+                  <span className={styles.trumpSuit}>
+                    {{ diamonds: "♦", spades: "♠", hearts: "♥", clubs: "♣" }[round.trump]}
+                  </span>
+                  {round.trump[0].toUpperCase() + round.trump.slice(1)}
+                </>
+              ) : (
+                "No Trump"
+              )}
+            </div>
+          )}
           <TrickArea
             trick={
               round?.currentTrick ??
