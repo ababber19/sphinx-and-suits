@@ -14,6 +14,11 @@ export function rankIndex(rank: Rank): number {
   return RANK_ORDER.get(rank)!;
 }
 
+/** Canonical string key for a Card, usable as a Map/Set key. */
+export function cardKey(card: Card): string {
+  return `${card.rank}-${card.suit}`;
+}
+
 /** Value equality for Card objects (same suit and rank). Needed because Card is a plain object, not a reference. */
 export function cardEquals(a: Card, b: Card): boolean {
   return a.suit === b.suit && a.rank === b.rank;

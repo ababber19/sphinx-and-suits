@@ -1,5 +1,5 @@
-export { cardEquals, compareByRank, compareCards, sortHand, rankIndex } from "./card-utils.js";
-export { createDeck, shuffleDeck } from "./deck.js";
+export { cardKey, cardEquals, compareByRank, compareCards, sortHand, rankIndex } from "./card-utils.js";
+export { DECK, createDeck, shuffleDeck } from "./deck.js";
 export { calculateBidValue, validateBidCards } from "./bid.js";
 export { determineTrump, dealCards, startRound } from "./round.js";
 export { getValidPremiumCalls, getNextPremiumBidder, processPremiumCall } from "./premium.js";
@@ -8,3 +8,4 @@ export { scoreRound } from "./scoring.js";
 export { createGame, beginRound, applyAction, finishRound, checkGameEnd, getPlayerHistory } from "./game.js";
 export type { ActionResult, PlayerRoundHistory, PlayerGameHistory } from "./game.js";
 export { toPlayerView } from "./view.js";
+export { seededRng } from "./rng.js";

@@ -96,12 +96,9 @@ function followSuit(
     if (cheapWinner) return cheapWinner;
   }
 
-  if (aheadOfBid || !needsTricks) {
-    if (config.useOpponentBidAwareness) {
-      const blocker = findBlockingPlay(legal, trick, obs, trump);
-      if (blocker) return blocker;
-    }
-    return lowestCard(legal);
+  if (aheadOfBid && config.useOpponentBidAwareness) {
+    const blocker = findBlockingPlay(legal, trick, obs, trump);
+    if (blocker) return blocker;
   }
 
   return lowestCard(legal);

@@ -6,3 +6,6 @@ export { selectBidCards } from "./bid-selector.js";
 export { playCardRuleBased } from "./card-player.js";
 export { makePremiumCall } from "./premium-evaluator.js";
 export { sampleWorld } from "./world-sampler.js";
+export { chooseActionV2 } from "./v2/bot.js";
+export type { BotConfigV2, BotDecisionV2, Plan, ScoredMove, PlanCard } from "./v2/types.js";
+export { DEFAULT_V2_CONFIG } from "./v2/types.js";

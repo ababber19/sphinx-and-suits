@@ -4,6 +4,7 @@ import type {
   PlayerId,
   BidValue,
   Trump,
+  TrickCard,
   PremiumBidState,
   PlayerAction,
   BotDifficulty,
@@ -127,6 +128,11 @@ export interface BotObservation {
 
   premiumBid: PremiumBidState;
   cumulativeScores: Record<PlayerId, number>;
+
+  myBidCards: Card[] | null;
+  currentTrick: TrickCard[];
+  tricksWonBy: Map<PlayerId, number>;
+  opponentBidCards: Map<PlayerId, Card[] | null>;
 }
 
 /** The bot's chosen action plus optional debug metadata for tuning/logging. */

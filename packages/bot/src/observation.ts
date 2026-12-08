@@ -14,6 +14,9 @@ export function buildObservation(view: PlayerView): BotObservation {
   const opponentBids = extractOpponentBids(view);
   const opponentRevealedHands = extractRevealedHands(view);
 
+  const tricksWonBy = computeTricksWonBy(view, myTricksWon);
+  const opponentBidCards = extractOpponentBidCards(view);
+
   return {
     myPlayerId: view.playerId,
     myHand: view.hand,
@@ -29,6 +32,10 @@ export function buildObservation(view: PlayerView): BotObservation {
     opponentRevealedHands,
     premiumBid: view.premiumBid,
     cumulativeScores: view.cumulativeScores,
+    myBidCards: view.bidCards ?? null,
+    currentTrick: view.currentTrick?.cards ?? [],
+    tricksWonBy,
+    opponentBidCards,
   };
 }
 
@@ -149,3 +156,28 @@ function extractRevealedHands(
   }
   return hands;
 }
+
+/** Aggregates trick counts for all players. */
+function computeTricksWonBy(
+  view: PlayerView,
+  myTricksWon: number,
+): Map<PlayerId, number> {
+  const map = new Map<PlayerId, number>();
+  map.set(view.playerId, myTricksWon);
+  for (const opp of view.opponents) {
+    map.set(opp.playerId, opp.tricksWon);
+  }
+  return map;
+}
+
+/** Extracts opponent bid-cards visible from Declare/Reveal (null if hidden). */
+function extractOpponentBidCards(
+  view: PlayerView,
+): Map<PlayerId, Card[] | null> {
+  const map = new Map<PlayerId, Card[] | null>();
+  for (const opp of view.opponents) {
+    map.set(opp.playerId, opp.bidCards);
+  }
+  return map;
+}
+

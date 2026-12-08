@@ -1,7 +1,12 @@
 import type { Card } from "@ninety-nine/types";
 import { SUITS, RANKS } from "@ninety-nine/types";
 
-/** Builds the 36-card deck (4 suits × 9 ranks). */
+/** All 36 cards in the deck, built once. Frozen — do not mutate. */
+export const DECK: readonly Card[] = Object.freeze(
+  SUITS.flatMap((suit) => RANKS.map((rank) => Object.freeze({ suit, rank }))),
+);
+
+/** Builds a fresh mutable 36-card deck (4 suits × 9 ranks). */
 export function createDeck(): Card[] {
   const deck: Card[] = [];
   for (const suit of SUITS) {

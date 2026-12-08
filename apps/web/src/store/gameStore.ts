@@ -2,7 +2,7 @@ import { create } from "zustand";
 import type { GameState, GameConfig, PlayerView, PlayerAction, PlayerId, Card, BotDifficulty } from "@ninety-nine/types";
 import { BID_CARD_COUNT, PLAYER_COUNT } from "@ninety-nine/types";
 import { createGame, beginRound, applyAction, finishRound, checkGameEnd, toPlayerView, getLegalPlays, getValidPremiumCalls, getNextPremiumBidder } from "@ninety-nine/game-engine";
-import { BOT_CONFIGS, buildObservation, selectBidCards, playCardRuleBased, makePremiumCall } from "@ninety-nine/bot";
+import { BOT_CONFIGS, buildObservation, selectBidCards, playCardRuleBased, makePremiumCall, chooseActionV2, DEFAULT_V2_CONFIG } from "@ninety-nine/bot";
 import type { BotConfig } from "@ninety-nine/bot";
 
 export type BotMode = "manual" | "random" | BotDifficulty;
@@ -197,6 +197,13 @@ function scheduleBotTurn() {
     if (mode === "random") {
       const action = generateRandomAction(gameState, botId);
       if (action) useGameStore.getState().dispatch(action);
+      return;
+    }
+
+    if (mode === "hard") {
+      const view = toPlayerView(gameState, botId);
+      const decision = chooseActionV2(view, DEFAULT_V2_CONFIG);
+      useGameStore.getState().dispatch(decision.action);
       return;
     }
 

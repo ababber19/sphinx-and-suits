@@ -1,0 +1,48 @@
+{
+  "timestamp": "2026-12-08T05:26:14.132Z",
+  "durationMs": 136370,
+  "gameCount": 100,
+  "gameConfig": {
+    "modeConfig": {
+      "mode": "firstTo100"
+    },
+    "variants": {},
+    "playerCount": 3
+  },
+  "botConfigs": {
+    "player-0": {
+      "declareW2": 0.5,
+      "revealW2": 1,
+      "discardSampleSize": 220,
+      "declareConfidenceThreshold": 0.75,
+      "revealConfidenceThreshold": 0.9,
+      "useDualProbability": true,
+      "useProfileSwitch": true
+    },
+    "player-1": {
+      "declareW2": 0.5,
+      "revealW2": 1,
+      "discardSampleSize": 220,
+      "declareConfidenceThreshold": 0.75,
+      "revealConfidenceThreshold": 0.9,
+      "useDualProbability": true,
+      "useProfileSwitch": true
+    },
+    "player-2": {
+      "declareW2": 0.5,
+      "revealW2": 1,
+      "discardSampleSize": 220,
+      "declareConfidenceThreshold": 0.75,
+      "revealConfidenceThreshold": 0.9,
+      "useDualProbability": true,
+      "useProfileSwitch": true
+    }
+  },
+  "seed": 42,
+  "concurrency": 8,
+  "totals": {
+    "games": 100,
+    "rounds": 682,
+    "decisions": 22506
+  }
+}

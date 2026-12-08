@@ -1,0 +1,26 @@
+{
+  "name": "@ninety-nine/eval",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --project tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist .turbo *.tsbuildinfo",
+    "lint": "eslint src/",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "simulate": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "@ninety-nine/bot": "workspace:*",
+    "@ninety-nine/game-engine": "workspace:*",
+    "@ninety-nine/types": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
