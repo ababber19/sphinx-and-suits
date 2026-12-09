@@ -2,8 +2,7 @@ import { parseArgs } from "node:util";
 import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
-import { DEFAULT_V2_CONFIG } from "@ninety-nine/bot";
-import type { SimulationConfig } from "./types.js";
+import type { SimulationConfig, SeatConfig } from "./types.js";
 import { runSimulation } from "./runner.js";
 import { writeResults } from "./csv-writer.js";
 
@@ -35,28 +34,53 @@ function parseConfig(): SimulationConfig {
       seed: { type: "string" },
       concurrency: { type: "string", default: String(os.cpus().length) },
       output: { type: "string" },
+      config: { type: "string" },
     },
     strict: false,
   });
 
-  const mode = values.mode as string;
+  const fileConfig = values.config ? loadConfigFile(values.config as string) : {};
+
+  const gameCount = parseInt(values.games as string, 10);
+  const mode = (values.mode as string) ?? fileConfig.mode ?? "firstTo100";
+  const rounds = parseInt(values.rounds as string, 10);
   const modeConfig =
     mode === "roundBased"
-      ? ({ mode: "roundBased" as const, rounds: parseInt(values.rounds as string, 10) as 3 | 6 | 9 })
+      ? ({ mode: "roundBased" as const, rounds: (fileConfig.rounds ?? rounds) as 3 | 6 | 9 })
       : ({ mode: "firstTo100" as const });
 
+  const defaultSeat: SeatConfig = { type: "v2" };
+  const seats: [SeatConfig, SeatConfig, SeatConfig] = fileConfig.seats
+    ? [fileConfig.seats[0] ?? defaultSeat, fileConfig.seats[1] ?? defaultSeat, fileConfig.seats[2] ?? defaultSeat]
+    : [defaultSeat, defaultSeat, defaultSeat];
+
   return {
-    gameCount: parseInt(values.games as string, 10),
+    gameCount: fileConfig.gameCount ?? gameCount,
     gameConfig: {
       modeConfig,
       variants: {},
       playerCount: 3,
     },
-    botConfigs: [DEFAULT_V2_CONFIG, DEFAULT_V2_CONFIG, DEFAULT_V2_CONFIG],
-    seed: values.seed !== undefined ? parseInt(values.seed as string, 10) : null,
+    seats,
+    seed: values.seed !== undefined
+      ? parseInt(values.seed as string, 10)
+      : fileConfig.seed ?? null,
     concurrency: parseInt(values.concurrency as string, 10),
     outputDir: resolveOutputDir(values.output as string | undefined),
   };
+}
+
+interface ConfigFile {
+  gameCount?: number;
+  seed?: number;
+  mode?: string;
+  rounds?: number;
+  seats?: SeatConfig[];
+}
+
+function loadConfigFile(filePath: string): ConfigFile {
+  const raw = fs.readFileSync(filePath, "utf-8");
+  return JSON.parse(raw) as ConfigFile;
 }
 
 async function main(): Promise<void> {
@@ -67,7 +91,7 @@ async function main(): Promise<void> {
   console.log(`  Mode: ${config.gameConfig.modeConfig.mode}`);
   console.log(`  Seed: ${config.seed ?? "random"}`);
   console.log(`  Concurrency: ${config.concurrency} workers`);
-  console.log(`  Bot configs: DEFAULT_V2_CONFIG (all seats)`);
+  console.log(`  Seats: ${config.seats.map((s) => s.type).join(", ")}`);
   console.log(`  Output: ${config.outputDir}`);
   console.log();
 

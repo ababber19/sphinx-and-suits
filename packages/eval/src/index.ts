@@ -1,5 +1,6 @@
 export type {
   SimulationConfig,
+  SeatConfig,
   SimulationResult,
   GameTrace,
   RoundTrace,

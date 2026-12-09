@@ -1,521 +1,464 @@
-# Trick-Taking Bot Architectures: A Survey of Hand Evaluation, Bidding, Card Play, Inference and Exact-Bid Handling, Mapped to Ninety-Nine
+# Trick-Taking Game Bots: Popularity, Where the Bot Research Is, and How the Bots Evaluate Hands and Choose Cards
 
-The strongest trick-taking bots that have been published (GIB in Bridge, Kermit in Skat, NeuralPlay's top Oh Hell levels) share one architecture: a fast static evaluator for bidding, plus determinized search for card play over sampled hidden deals, weighted by inference from the bidding and play so far. Exact-bid games add one requirement on top of this: the evaluator and the search must model the whole distribution of trick counts (P(exactly k)), not just the expected or maximum number of tricks. This report surveys how each technique family does this. Per your instructions, it ends with a comparison table and makes no build recommendation.
+Oh Hell (with its many regional names) is the most widely played trick-taking game that meets all of your properties, and Wizard and Skull King are the leading commercial versions of it. The strongest bot work, and all the rigorous human-vs-bot evidence, comes from games that break at least one property: Bridge, Skat, Spades and Hearts. The bots with the best documented results against humans are NukkAI's NooK (Bridge declarer play only), Kermit (Skat) and the Bidding-in-Spades algorithm. Almost all of them are hybrids. They sample the hidden cards, search each sample with a fast perfect-information solver or MCTS, and guide or calibrate that search with statistics or networks learned from large collections of human games.
 
 ## TL;DR
-- **The dominant approach is a split architecture.** Bidding uses a static evaluator: hand-written point counts, or learned regressors/classifiers trained on human or simulated games, as in Kermit's logistic-regression "10+2" evaluator and Spades BIS's learned success curves. Card play uses Perfect Information Monte Carlo (PIMC) or MCTS over sampled deals, made stronger by inference. Fixes for PIMC's known flaws (αμ, Recursive IIMC, ISMCTS) and learned approaches (self-play RL, CFR, transformer planning) are the research frontier. Deep RL has so far succeeded mainly in simpler exact-bid games like Wizard.
-- **Exact-match games have been handled in five ways:**
-  - predicting a distribution over trick counts and bidding the best expected score;
-  - simulating P(bid made) for each candidate bid (NeuralPlay's "Analyze bid");
-  - fixed thresholds on success probability (Kermit, Spades nil);
-  - suit-independent probability tables for zero-trick bids (Spades nil, Skat null);
-  - end-to-end RL on the deal score, from which ducking (deliberately losing tricks) emerges.
 
-  Bots that ignore the exact-match goal fail badly: in Amend & Zach's Temple University CIS5603 project (2021), a tree-search Oh Hell bot that always bid the maximum hand size averaged 18 points in a 9-round game, versus 44 for a random player.
-- **Ninety-Nine has no published bot or AI analysis.** The only strategic source is Parlett's own advice ("if in doubt, bid three"; discard middling cards; keep A/K as winners and 7/6 as losers). Its small size (27 played cards, 9 tricks, at most 220 discards) makes exhaustive per-discard evaluation and full-depth determinized search cheap compared with Bridge or Skat. The hard parts are specific to this game:
-  - choosing the bid and shaping the hand happen in one action (the discard);
-  - three independent players, so it is not a two-sided zero-sum game;
-  - six hidden, never-played opponent bid-cards that encode the opponents' targets;
-  - premium bids that align both opponents against the premium bidder.
+- **Most popular games that meet your properties:** Oh Hell is the clear leader. Pagat calls it "perhaps the most widely played game of the family." It goes by many names: Contract or Nomination Whist in the UK, Up and Down the River in Australia and New Zealand, Boerenbridge in the Netherlands, La Podrida and Pocha in the Spanish-speaking world, Kachuful or Judgement in India, Romanian Whist, and others. Wizard (publisher claim: more than 3 million copies sold) and Skull King (top-ranked on BoardGameGeek, and heavily played on Board Game Arena) are its proprietary descendants. Estimation, which is widely played in Egypt, also qualifies. I found no evidence that Ninety-Nine is widely played.
+- **Where the bot work is:** Your premise is correct. Serious bot research is concentrated on Bridge, Skat, Hearts and Spades, with smaller bodies of work on Doppelkopf, Jass and Dou Dizhu (a climbing game, not trick-taking). Exact-bid games have only two peer-reviewed Wizard papers, a few theses, student projects and hobby repositories, plus one commercial engine (NeuralPlay). None of them has controlled results against humans.
+- **What works against humans:**
+  - **NooK (Bridge):** won 67 of 80 ten-deal sets (83%) in comparisons against 8 world champions. This covered declarer play only, with no bidding.
+  - **Kermit (Skat):** in server games it played Ron Link and Eric Luz, members of the Canadian team that won the Skat world championships in 2006 and 2008. Over about 2,300 hands it averaged 836 points to Luz's 739, and over 408 hands 876 to Link's 898. Its authors (Buro et al., IJCAI 2009) conclude it "plays roughly at the level of human experts."
+  - **BIS (Spades):** won 56% of games against recreational players. The paper's own baseline, the old rule-based bidder paired with the same playing module, won 54%, so BIS's edge is about 2 points.
+  - **The common architecture:**
+    - Card play uses PIMC/determinization or ISMCTS, with inference that biases which hidden hands are sampled.
+    - Bidding and hand evaluation use a learned or simulated estimate of trick or win probability, not search.
+  - **Pure self-play deep RL** has so far been tested in these games mostly against bots. Its one documented human test (a Wizard PPO agent) showed humans quickly exploiting it.
 
-## Framing: What Makes Ninety-Nine Different (my analysis, not from a source)
+## Key Findings
 
-- **Coupled bid/hand decision.** In Bridge, Spades, Oh Hell and Wizard the bid is a number chosen *about* a fixed hand. In Ninety-Nine the bid is the suit-sum of the three discards, so each of the C(12,3)=220 discards produces both a bid value and a different 9-card playing hand. The evaluator therefore has to score (hand, bid) pairs, not hands. Skat's discard-and-declare step, where Kermit evaluates the hand together with the discarded cards and the game type, is the closest published analogue.
-- **The size of the hidden-information space.** From one seat, 24 cards are unknown: 9+9 in opponents' playing hands and 3+3 in opponents' bid-cards. Ignoring inference, that is 24!/(9!·9!·3!·3!) ≈ 1.3×10^11 consistent layouts (my arithmetic).
-  - Sampling an opponent's 3 bid-cards fully determines that opponent's bid.
-  - So every sampled world also contains the opponents' targets.
-  - The prior over worlds should therefore be weighted by how likely each opponent was to choose that discard from that 12-card hand. This is policy-based inference, discussed below.
-- **Three independent players with a general-sum payoff.**
-  - The contract bonus of 30/20/10 shrinks as more players succeed, so causing *any* opponent to fail is worth points (objective b).
-  - Premium-bid bonuses go to *each* opponent when the premium bidder fails. This turns the two opponents into a natural coalition against a Declarer or Revealer.
-  - Next deal's trump depends on how many players succeeded, which links deals together (objective c).
-- **Small perfect-information subproblem.** With 27 cards and 9 tricks, a full perfect-information solve of one sampled world is far cheaper than a 52-card Bridge double-dummy solve. For a game this small, full-depth determinized search, and even recursive or αμ-style corrections, are computationally plausible. This is my inference; it has not been measured.
+### (a) Which games meeting your properties are actually the most popular
 
----
+| Game (and names) | Meets: 3+ independent players | Meets: exact bid | Trumps | Popularity evidence | Evidence quality |
+|---|---|---|---|---|---|
+| **Oh Hell** (Contract Whist, Nomination Whist, Oh Pshaw, Blackout, Up and Down the River, Bust, Elevator/l'Ascenseur, Boerenbridge/10 op en neer, Stich Ansagen, La Podrida, Pocha, Kachuful/Judgement, Romanian Whist; Clag is a close British relative) | Yes (3–7) | Yes | Usually trump, by a turned-up card; many variants have no-trump rounds | Pagat calls it "perhaps the most widely played game of the family" and says it is played "in most English-speaking countries under various names"; Wikipedia notes a "variant popular worldwide." On Board Game Arena (BGA) it has about 474,000 cumulative plays since September 2016 (undated live counter). NeuralPlay's Oh Hell app has 100K+ Google Play downloads. BGA forum users from Bulgaria call it "one of the top 5 card games played" there. | Moderate. It is a public-domain folk game, so there are no sales figures; the evidence is breadth of names and regions, platform counters and anecdote. |
+| **Wizard** (Ken Fisher, 1984; Amigo/U.S. Games) | Yes (3–6) | Yes | Yes, plus 4 Wizards (always win) and 4 Jesters (always lose) | Current packaging and retailers say "over 3 million copies worldwide." Older packaging said over 1 million, and a local news profile said about 2 million. BGA: about 1.4 million cumulative plays (since March 2021) and 21K plays in December 2025 alone. | Sales numbers are publisher claims and have not been independently audited. |
+| **Skull King** (Grandpa Beck's, 2013) | Yes (2–8) | Yes, with simultaneous bidding | Black suit is trump, plus special cards (Pirates, Mermaids, Skull King, Escapes) | BoardGameGeek: about 17K ratings, rank 286 overall. BGA: 26K plays in December 2025, and a BGG blogger said it had "more plays than any other game so far in 2025" at one point. Cumulative BGA counter is about 410–443K, but it may reflect a relaunch. | Good for online play. The publisher's "over two million games sold" covers its whole catalogue, not Skull King alone. |
+| **Estimation** (Egypt and the Middle East) | Yes, scored individually in most rule descriptions | Yes, plus "risk" bonuses | Yes; the declarer sets trump through an auction | The Egyptian Bridge Federation runs an Estimation committee and calls it one of the most popular card games in Egypt; Pagat lists it as Egypt's exact-bidding game. | Moderate and regional. One secondary site describes it as a team game, which conflicts with the individual scoring in other sources. |
+| **Ninety-Nine** | Yes (3) | Yes | Yes | No popularity evidence found. | It should not be on a "most popular" list without evidence. |
 
-## Approach 1: Hand-Written Point-Count and Trick-Count Evaluators
+One point of scale: the BGA monthly figures are small next to mainstream titles. Azul logged 511K plays in the same December 2025 month in which Skull King logged 26K and Wizard 21K. BGA had 100.9 million total plays in 2025.
 
-**Origin:** Bridge (Milton Work 4-3-2-1 high-card points, distributional points, Losing-Trick Count dating to 1910–1930s, quick tricks), Spades bidding books, Parlett's Ninety-Nine strategy notes.
+**Close relatives that fail one property:**
+- **Spades** usually has partnerships, and it rewards making *at least* your bid, with only a light penalty for overtricks ("bags").
+- **Callbreak** (Nepal and North India) is an individual game, but as commonly played its bids are minimums, not exact targets.
+- **Clag** is an Oh Hell relative with bonus and penalty phases.
 
-**How it works:**
-- **Additive card values.** Each card gets a weight (A=4, K=3, Q=2, J=1), with adjustments: unsupported honours count less (e.g. a singleton K counts 2 instead of 3), and short suits add points (doubleton 1, singleton 2, void 3).
-- **Losing-Trick Count.** Count the losers in each suit (at most 3 per suit, fewer for each A/K/Q held). Expected tricks for a partnership ≈ 24 − combined losers. It is mainly valid when a trump fit exists.
-- **Rule-based Spades bidders.** Examples are the Master Spades "simple bidding" scheme and Cardgames.io's bidder: Aces, non-singleton Kings and the Q♠ count one trick each; each spade beyond the third counts a trick; adjustments for voids and singletons.
-- **Parlett's Ninety-Nine heuristics** (the only Ninety-Nine-specific source found):
-  - "There are three players and nine tricks. Therefore: if in doubt, bid three."
-  - Diamonds and spades are more likely to be discarded as bid-cards, so clubs and hearts usually go round at least twice without being ruffed.
-  - Middling cards are unreliable either way: discard Jacks, Tens and Nines, keep Aces and Kings as winners and Sevens and Sixes as losers.
-  - If no sensible bid exists, discard cards whose absence "is most likely to upset everyone else", such as the top trumps.
-  - Lead a middling card early "to clarify the situation".
-  - Declare at no-trump only if you have the lead or a "cast-iron bid of zero".
+### (b) Where the bot work is concentrated, and which properties each game breaks
 
-**Strengths:** No compute; interpretable; a sensible baseline and good input features for learned models.
+| Game | 3+ independent players? | Exact bid? | Trumps? | Size of the bot literature (from what I found) |
+|---|---|---|---|---|
+| Contract Bridge | No: 4 players in fixed partnerships | No: you must make *at least* the contract | Trump or no-trump | Very large, from the 1990s to now: GIB, WBridge5, Jack, Ben, NooK/αμ, and annual computer championships. |
+| Skat | 3 players, but in each hand 2 defenders team up against the soloist | No: the soloist needs 61+ of 120 card points | Yes (jacks plus a suit), or Grand or Null | Large and recent: Kermit and the Alberta group, Rebstock et al. 2019–2024, Edelkamp 2019–2025. |
+| Hearts | Yes (3–6, usually 4) | No bidding at all (point avoidance) | No trumps | Moderate: Sturtevant's max^n, paranoid and UCT work, TD learning, and GO-MCTS (2024). |
+| Spades | Usually partnerships | Partly: a minimum bid with an overtrick ("bag") penalty | Spades are trump | Moderate: AI Factory/York ISMCTS (a commercial app), BIS bidding (2020), and Alberta work on 3-player Spades. |
+| Doppelkopf | 4 players with hidden 2-vs-2 teams | No | Yes | Small: UCT (Sievers and Helmert), neural-network-guided MCTS (Dockhorn et al. 2017), an LSTM thesis. |
+| Jass (Swiss) | Partnerships (in the Schieber variant) | No | Yes | Small: DMCTS, ISMCTS, DNN and rule-based comparisons (Niklaus et al.). |
+| Wizard | **Yes** | **Yes** | Yes | Small: Backhus et al. 2013 (RL), Schumacher and Pleines 2022 (DQN), hobby repositories (PPO, REINFORCE). |
+| Oh Hell / Judgement | **Yes** | **Yes** | Yes or no-trump | Very small: a LIACS bachelor thesis (Monte Carlo/MCTS), a Temple course project, the PANES NFSP+MCTS repository, and the commercial NeuralPlay engine. |
+| Skull King | **Yes** | **Yes** | Yes | Hobby only (for example, a self-play PPO/MCTS repository); no evaluations found. |
 
-**Weaknesses:**
-- They estimate an expected or likely trick count, not a distribution.
-- They ignore card interactions and the opponents' likely holdings.
-- Weights are tuned for 52-card, 4-player partnership games.
-- In the Spades BIS study, the book-based "Master Spades" bidder lost about two-thirds of games to the learned bidder: BIS's win rate against it was 66.9–67.7%.
+**Conclusion on the premise:** confirmed. The methods worth studying were developed mostly for Bridge, Skat, Hearts and Spades. The exact-bid literature mostly borrows them, especially PIMC/MCTS for card play and supervised or RL trick-count predictors for bidding.
 
-**Applicability to Ninety-Nine:**
-- (a) Contract probability: weak alone. A hand with high expected tricks but high variance is penalised only through ad hoc rules. Parlett's "keep extremes, discard middles" rule is effectively a variance-reduction heuristic that matches the exact-match objective.
-- (b) Expected points: cannot represent setting opponents or premium bonuses.
-- (c) Game win: none.
-- What must change: rescale card weights for a 36-card, 9-trick, 3-player deck, and model trump survival when diamonds/spades are likely discarded. Best used as features for Approach 2.
+### Which bots were most effective against humans
 
-**Sources:** Wikipedia "Honor point count" and "Losing-Trick Count"; Cohensius, Meir, Oved & Stern, "Bidding in Spades" (ECAI 2020, arXiv 1912.11323), appendix F; Parlett, "Ninety-Nine: an original card game" (parlettgames.uk).
+| Bot | Game | Type of evidence | Result |
+|---|---|---|---|
+| **NooK** (NukkAI, 2022) | Bridge, declarer play only, no bidding | Comparison against human world champions | 8 world champions each played 10 sets of 10 deals; NooK played the same 800 deals. Both sides played as declarer against the WBridge5 bot pair as defenders. NooK won 67 of 80 sets (83%). Caveats: NukkAI organized the event itself; bidding and defence were excluded; humans and NooK never played each other directly. |
+| **Kermit** (Buro, Long, Furtak, Sturtevant, IJCAI 2009) | Skat (full game) | Server games against Ron Link and Eric Luz, members of the Canadian team that won the Skat world championships in 2006 and 2008, plus bot-vs-bot tournaments | The authors conclude it "plays roughly at the level of human experts." Server results: Kermit 836 vs Eric Luz 739 average points over about 2,300 hands; Kermit 876 vs Ron Link 898 over 408 hands. Averaging 950+ points per 36-game series counts as strong club play. |
+| **BIS** (Cohensius, Meir, Oved, Stern, 2020) | Spades bidding, paired with a rule-based playing module | Online play against recreational humans on a major mobile app | BIS won 56% of games against humans, against 54% for the old rule-based bidder paired with the same playing module. It bid nil more often than humans (13.6% vs 12.6% of rounds) and succeeded more often (68.8% vs 63.2%). |
+| **GIB** (Ginsberg, 1999/2001) | Bridge | Historical human competition (details not verified here) | Ginsberg's JAIR 2001 abstract says GIB "is currently believed to be of approximately expert caliber, and is currently the strongest computer bridge program in the world." He names bidding as its weakest part. I did not verify specific human-match numbers. |
+| **meRLin** (PPO) | Wizard | Informal play against humans, no numbers | The README reports it "is often able to win in the first few games" but that humans "adapt fast to its playstyle and exploit it." |
+| **Temple Oh Hell MCTS** (2021) | Oh Hell | The two student authors, a few games each | Anecdotal only: "MCTS was able to beat me slightly in the first game." A random strategy played manually beat all three AIs. |
+| **Ben** (Lorand Dali, 2022–) | Bridge | Deployed on BBO and IntoBridge against humans | No superiority claimed: "not superior over human experts or even over other bots." |
+| **AI Factory Spades ISMCTS** | Spades | Commercial deployment (more than 2.5 million downloads) | Judged stronger than the earlier knowledge-based AI in bot-vs-bot play. Human-facing evidence covers perceived quality and player preferences, not win rates. |
 
----
+## Details: The Approaches
 
-## Approach 2: Learned Static Evaluators (Regression and Classification on Hand Features)
+### 1. Hand-crafted rules and hand-evaluation point systems
 
-**Origin:** Skat (Kermit's "10+2" evaluator, Buro, Long, Furtak & Sturtevant, IJCAI 2009), Spades (BIS success curves), Bridge (neural double-dummy trick estimation, Mossakowski & Mańdziuk), Wizard (supervised trick-count predictors).
+**Name and origin.** This is the baseline in every game. Examples include XSkat (rule-based Skat, no search), the "rule-based agent" in the Wizard DQN paper, AI Factory's knowledge-based Spades bidder, and the hobby Oh Hell bots that count high cards and voids and adjust by seat position.
 
-**How it works:**
-- **Kermit (Skat).**
-  - The bidding evaluator scores the soloist's 10 cards plus 2 discards plus the game type, using a generalized linear model over table-based features.
-  - It outputs a **winning probability via logistic regression**, trained on human games from a Skat server.
-  - During bidding it enumerates the 231 possible skats and all discard/declaration choices, evaluating "up to 92,862 leaf nodes … in a fraction of a second".
-  - It bids if and only if the maximised root value meets a fixed threshold B. Kermit uses B = 0.6, and "lowering B leads to riskier bidding".
-- **BIS (Spades).** A heuristic "nilValue" feature, built from Monte Carlo per-suit probability tables, is fed into a **logistic regression with one success curve per previous-bid sequence** (2,955 curves), trained on 2 million rounds. The nil decision compares expected nil score, P·100 + (1−P)(−100), against a threshold (25 points by default).
-- **Double-dummy trick regression (Bridge).** Mossakowski & Mańdziuk's feed-forward networks (ICAISC 2004), trained on fully revealed deals, predicted declarer's tricks exactly in more than one third of deals, within one trick in about 80%, and erred by more than 2 tricks in under 5%. Their later IEEE TNN 2009 network, tested on 100,000 suit-contract deals, was exactly right in 53.11% of cases and off by more than one trick in only 3.52%.
-- **Wizard.** Rule-based baselines sum per-card win probabilities; learned bidders map hand + seat + trump + previous bids to a bid (see Approach 11).
+**How it works.**
+- **Bidding:** add up an expected number of tricks per card.
+  - In the Wizard baseline, the bot estimates a winning probability for each card in hand and sums them to get its bid.
+  - During play it compares its tricks still needed (bid minus tricks taken) with its chance of winning the current trick, and plays high or low to match.
+- **A concrete, published table for trump games (from BIS for Spades, reusable in any trump game):**
+  - An off-suit Ace, King or Queen wins the 1st, 2nd or 3rd round of its suit only if no opponent can trump in by then.
+  - Precompute P(both opponents hold more than 0, 1 or 2 cards in the suit) given how many cards of the suit you hold. Examples: holding 5 cards, the King's value is 0.678; holding 1 card, the Ace's value is 0.994.
+  - A high trump counts as one trick if it is "protected" (you hold more trumps than there are unseen higher trumps). Every trump beyond the fourth counts as a trick.
+  - Short side suits with spare trumps add the probability that nobody can overtrump.
+  - Sum the values, adjust for the sum of earlier bids, then round.
+- **Card play:** priority rules such as "duck if over target, win cheaply if under, dump the highest losers when void."
 
-**Strengths:** Microseconds per evaluation, so all 220 Ninety-Nine discards can be scored exhaustively. Calibrated probabilities can be learned directly. Kermit's paper credits its bidding strength to this evaluator, which "outperforms other existing bidding methods".
+**Strengths.** Fast, transparent and easy to tune for difficulty levels. Rules also provide inference about which hands are consistent with an opponent's bid.
 
-**Weaknesses:**
-- Needs training data: human logs or self-generated simulations.
-- Accuracy is bounded by the features chosen.
-- A model trained on win/loss predicts P(success), not the full trick distribution, unless it is trained as a multi-class model.
-- Kermit's hand-game branch lets the soloist "know" the skat, which "can cause the hand-game evaluation to be overly optimistic".
+**Weaknesses.**
+- Brittle and hard to scale.
+- The Skat literature notes that rule bidders were usually designed by programmers "who may not be game experts."
+- In the Wizard paper, the rule-based agent fell clearly behind DQN in self-play accuracy and full-game wins.
 
-**Applicability to Ninety-Nine:**
-- (a) Very good fit if the target is changed to a **10-class distribution P(tricks = k | 9-card hand, trump, seat, 3 discarded cards)**. Score each of the 220 discards as P(tricks = bid implied by its suits).
-- Training labels can come from self-play or from PIMC rollouts, since no human Ninety-Nine database is known.
-- (b) For expected points, add heads predicting the number of opponents who succeed, then combine trick points, the 30/20/10 bonus and premium terms into an expected value per discard.
-- (c) Add score-state inputs, or apply a win-probability transform on top.
-- Premium decision: train separate heads for P(success | declared) and P(success | revealed); the opponents' play changes once the target is public.
+**Sources.** Schumacher and Pleines (arXiv 2205.13834); Cohensius et al., "Bidding in Spades" (arXiv 1912.11323); Buro et al. IJCAI 2009 (description of XSkat).
 
-**Sources:** Buro et al., "Improving State Evaluation, Inference, and Search in Trick-Based Card Games" (IJCAI 2009); Long, MSc thesis (Alberta 2011); Cohensius et al., arXiv 1912.11323; Mossakowski & Mańdziuk, "Artificial Neural Networks for Solving Double Dummy Bridge Problems" (ICAISC 2004) and "Learning Without Human Expertise" (IEEE TNN 2009).
+### 2. Perfect Information Monte Carlo (PIMC) / determinization with a double-dummy solver
 
----
+**Name and origin.** Levy proposed it for Bridge in 1989. Ginsberg's GIB (IJCAI 1999; JAIR 2001) was the first strong implementation. It was later used in WBridge5 and Ben (Bridge), Kermit and KNNDDSS (Skat), Sturtevant's Hearts and Spades programs, NeuralPlay's Oh Hell engine (levels 4–6), and Monte Carlo agents for Oh Hell variants.
 
-## Approach 3: Rule-Based / Expert-System Card Play
+**How it works.**
+1. **Sample worlds.** Deal the unseen cards to the opponents at random. Each deal must be consistent with everything known: cards already played, revealed voids (a player who failed to follow suit has none of that suit), hand sizes and any face-up trump card. Ideally, weight the sample using inference from bids (see approaches 3 and 4).
+2. **Solve each world with full information.** Run minimax or alpha-beta for each legal move, with the hidden cards treated as visible. In Bridge this is "double-dummy" analysis.
+   - GIB introduced *partition search*: transposition-table entries cover sets of equivalent positions, which sharply reduces the search.
+   - Kermit uses transposition tables and shallow pre-searches for move ordering. Adding the "fastest-cut-first" ordering heuristic alone cut search effort by about 40% (Buro et al., IJCAI 2009).
+   - Equivalent cards are merged: for example, 7 and 8 of the same suit, or 7 and 9 once the 8 has been played, as long as the current trick doesn't make them different.
+3. **Aggregate.** Choose the move with the best average score, or the one most often best, across worlds. GIB typically used about 50 sampled deals per card-play decision.
+4. **Bidding by simulation.** GIB and the Oh Hell "Monte Carlo Bidding Engine" deal many hands consistent with the bidding so far, solve or play them out, and pick the bid with the best expected score. NeuralPlay's "Analyze bid" feature estimates the chance that a given bid succeeds.
+5. **Adapting to exact bids.** The perfect-information search must maximize the round's *score* (exact-bid payoff), not the number of tricks, because winning extra tricks hurts. Per-player payoffs make this a multi-player search (see approach 6). In the Oh Hell and DiminishingBridge thesis, the Monte Carlo agents needed "specifically developed evaluation methods" for this reason.
 
-**Origin:** Every commercial trick-taking app. Documented examples: the Spades "SRP" strong rule-based player, NeuralPlay Oh Hell level 3, the Wizard rule-based baseline, AI-Factory Spades.
+**Strengths.**
+- It is the backbone of most expert-level card bots: GIB, WBridge5 and Kermit.
+- It is simple and anytime (stop whenever time runs out).
+- It works well when information is revealed quickly and late tricks dominate.
 
-**How it works:**
-- Hand-coded decision lists keyed on seat, led suit, whether the bot still "wants tricks" (bid minus tricks won), and card counting.
-- NeuralPlay's level-3 Oh Hell rules include "In first seat, lead low when I do not want tricks" and "In fourth seat, play just high enough to take the trick when I want tricks."
-- The Wizard baseline plays "based on the difference of its bid and trick count and its chances to win the current trick".
-- SRP classifies each Spades round into 10 types (for example "strong under", "opponents nil") and changes goals by type: setting the nil bidder, setting the nil bidder's partner, avoiding bags. It also computes "sure future takes" with a worst-case analysis.
+**Weaknesses.**
+- **Strategy fusion:** the bot assumes it can play a different card in each sampled world, which is impossible when it doesn't know which world is real.
+- **Non-locality.**
+- It never plays to gather information, and it tends to defer guesses.
+- Solving open-hand positions underestimates hidden-information effects. For example, double-dummy analysis predicts almost every unsafe Skat null game as lost, because the defenders "see" the weakness.
+- It is expensive: thousands of solver calls per move. Kermit could run its bidding evaluator on only 160 states per second, too slow to weight hundreds of thousands of hands, which forced a cheaper, table-based approach to inference.
 
-**Strengths:** Fast, predictable, easy to adjust for human-like behaviour. SRP with rule-based bidding won 54% of games against recreational humans.
+**Sources.** Ginsberg, JAIR 14 (2001) 303–358 (arXiv 1106.0669); Ginsberg IJCAI-99; Buro et al. IJCAI 2009; Cazenave and Ventos (arXiv 1911.07960, on PIMC's flaws); NeuralPlay Oh Hell help page; Snelleman, LIACS BSc thesis 2020 (DiminishingBridge / Oh Hell).
 
-**Weaknesses:** Brittle, labour-intensive and weaker than search. In the BIS paper, UCT beat SRP when applied to the last 3–5 tricks.
+### 3. Learned table-based evaluation plus Bayesian inference over hidden hands (Kermit)
 
-**Applicability to Ninety-Nine:** Useful as (i) a rollout or default policy inside search, (ii) an opponent model for inference, and (iii) a baseline. "Want/avoid trick" state machines map directly onto exact-bid play. Setting opponents and premium-disruption goals can be coded as SRP-style round types. Objectives (b) and (c) are only as good as the hand-coded goals.
+**Name and origin.** Kermit, for Skat, from the University of Alberta (Buro, Long, Furtak and Sturtevant, IJCAI 2009; Long's 2011 PhD thesis).
 
-**Sources:** Cohensius et al. (appendix D–E); NeuralPlay Oh Hell help page; Schumacher & Pleines (arXiv 2205.13834).
+**How it works.**
+- **Evaluation model (GLEM, the Generalized Linear Evaluation Model).** The evaluation is e(s) = l(Σ wᵢ·fᵢ(s)), using a logistic link function. Each feature is a lookup T[h₁(s)]…[hₙ(s)] into a multi-dimensional table indexed by cheap bit-operation functions of the cards.
+- **Training data.** Tables and weights were fit on 22 million unfiltered human games from a German Skat server.
+- **Bidding (the "10+2 evaluation").** It estimates the soloist's win probability for each game type, given the 10-card hand, the 2 discarded cards and the seat position.
+  - **Null games:** a 256-entry table rates each suit's card pattern for safety, and the four suit values are multiplied together, assuming independence.
+  - **Trump games:** logistic regression over four features: card points and tricks in side suits, and card points and tricks in trumps.
+  - **Indexes behind those features:** each suit's card pattern (2⁷ or 2¹¹ patterns), a trump-length context (≤5 trumps or more), the number of opponents' Aces and Tens that could be trumped (capped at 3), and the number of the soloist's high cards vulnerable to trumping (capped at 2).
+  - **Filling the tables:** each table entry is estimated by scanning human tricks. For example, holding ♥KQ and losing the ♥Q to an opponent's ♥A counts as −14 points, −1 trick and −1 high card for that pattern.
+- **Bid decision.** An expectimax tree runs over the declarer's choices (pick up the skat or play hand, 6 game types, 66 possible discards) and over 231 possible skat deals: up to 92,862 leaves, in a fraction of a second. Kermit bids if the root win probability is at least B = 0.6, a value tuned in self-play.
+- **Inference during play.**
+  - Estimate P(world | move) ∝ Πᵢ P(fᵢ | move)/P(fᵢ), where the fᵢ are features of the hidden hand such as suit lengths and high-card counts, and the probabilities come from offline bidding data.
+  - Sample worlds that are consistent with voids, then reweight them by these probabilities before running PIMC.
+  - As a defender, it conditions on the announced contract, which says more than the bid did.
+- **Results (bot vs bot).** Over 36-game series (the standard tournament length):
+  - Card play only: Kermit with soloist and defender inference scored 996 vs 779 for Kermit with no inference; 1201 vs 519 against XSkat; 1012 vs 710 against KNNDDSS.
+  - Full game: 1188 vs 629 against XSkat; 1031 vs 501 against KNNDDSS.
+- **Results against humans:** see the table above.
 
----
+**Strengths.**
+- It evaluates hands with imperfect information directly (learned from real outcomes), avoiding the double-dummy optimism problem.
+- Very fast, which makes heavy search affordable.
+- Showed that "training on data from average human players can result in expert-level playing strength."
 
-## Approach 4: Perfect-Information Solvers (Alpha-Beta, Transposition Tables, Partition Search, Multiplayer Max^n/Paranoid)
+**Weaknesses.**
+- Needs a large corpus of human games.
+- The features must be designed by hand for each game.
+- Inference assumes the features are independent.
+- The "hand game" branch of the bidding tree lets the soloist "know" the skat, which makes it optimistic.
 
-**Origin:** Bridge double-dummy solvers (Ginsberg's partition search, Haglund's DDS); multiplayer search by Sturtevant & Korf in Hearts and Spades.
+**Sources.** Buro, Long, Furtak and Sturtevant, IJCAI 2009, pp. 1407–1413; Furtak and Buro, recursive IIMC (2013); Long, PhD thesis (2011).
 
-**How it works:**
-- **Double-dummy solving.** Solve the fully revealed deal with alpha-beta plus transposition tables, zero-window search and move ordering.
-- **Partition search** stores transposition entries for *sets* of positions that differ only in cards whose exact rank is irrelevant (equivalent cards). This shrinks both the branching factor and the table size without losing exactness.
-- **Max^n** (more than two players): each node returns a score vector, and the player to move maximises their own component.
-- **Paranoid** assumes all opponents minimise the root player's score. This turns the tree into a two-player tree, allowing alpha-beta pruning and deeper search.
-- **Sturtevant's experiments:**
-  - In perfect-information Hearts, paranoid outperformed max^n "by a lesser amount" than in Chinese Checkers.
-  - In Spades the two were "evenly matched".
-  - Under some settings, average Hearts scores were nearly identical between the two.
+### 4. Supervised imitation policies and policy-based inference (Skat)
 
-**Strengths:** Exact in the perfect-information case; the core building block for PIMC; sure-trick counting falls out for free.
+**Name and origin.** Rebstock, Solinas, Buro and Sturtevant (University of Alberta), IEEE CoG 2019: "Learning Policies from Human Data for Skat" (arXiv 1905.10907) and "Policy Based Inference in Trick-Taking Card Games" (arXiv 1905.10911). Solinas et al. added "Improving Search with Supervised Learning" (AAAI 2019).
 
-**Weaknesses:**
-- Assumes all cards are visible.
-- Max^n prunes poorly.
-- Paranoid is pessimistic when opponents are not actually aligned.
+**How it works.**
+- **Imitation networks.** A separate deep network is trained, by supervised learning on human server games, for each decision before card play (bidding, pickup, game declaration, discard).
+  - Simple strategies take the most probable human action (called DI.M).
+  - A stronger expected-value variant ("MLV") lets the developers tune how aggressive the bidder is and declares games by expected value. It handles rarely seen state-action pairs. The authors report it as the new state of the art for pre-card-play decisions.
+- **Card-play networks.** Six networks imitate human card play: soloist and defender versions for each of Grand, Suit and Null.
+- **Policy Inference (PI).** Assume the opponents follow the human-trained policy π. For each sampled world, compute its reach probability as Π over history of π(observed action | the information state implied by that world). Use those weights to resample worlds for PIMC. This replaces Kermit's table-based inference and covers both bids and card plays.
+- **Evaluation.** 5,000 matches per game type (suit, grand, null) against baselines, card play only, using bids and declarations taken from held-out human games. PI "vastly improves the inference" and makes Kermit stronger.
 
-**Applicability to Ninety-Nine:**
-- A 27-card, 9-trick, 3-player perfect-information solve is small.
-- But the leaf value is not "tricks for my side". It is a 3-vector of trick counts, mapped through the exact-match scoring.
-- So a Ninety-Nine solver must be **max^n over the full scoring function**, with each player's bid known in the sampled world, and with a tie-breaking rule. Bridge-style two-sided solvers do not fit directly.
-- **Paranoid is unusually well justified against a Declarer or Revealer**, because both opponents gain +30/+60 when the premium bidder fails (my inference).
-- For objective (b) the vector payoff is natural. Objective (c) needs leaf values in win-probability terms.
+**Strengths.** A principled Bayesian treatment of beliefs that uses every observed action. It captures human tendencies, so it fits human opponents well.
 
-**Sources:** Ginsberg, "GIB: Imperfect Information in a Computationally Challenging Game" (JAIR 2001); Sturtevant, "A Comparison of Algorithms for Multi-Player Games" (CG 2002); Sturtevant, "Last-Branch and Speculative Pruning Algorithms for Max^n" (IJCAI 2003); Sturtevant PhD thesis (UCLA).
+**Weaknesses.**
+- Requires large human datasets.
+- Imitation caps strength near human level.
+- PI is expensive: it scores many worlds through a network.
+- Inference is only as good as the assumed opponent model.
 
----
+**Sources.** arXiv 1905.10907; arXiv 1905.10911 / IEEE CoG 2019; Rebstock, MSc thesis, University of Alberta 2019.
 
-## Approach 5: Perfect Information Monte Carlo (PIMC) / Determinization
+### 5. MCTS for hidden information: determinized UCT and Information Set MCTS (ISMCTS)
 
-**Origin:** Proposed by Levy (1989) for Bridge; made practical by GIB (Ginsberg 1999/2001); the basis of Kermit (Skat), NeuralPlay Oh Hell levels 4–6, and most strong card bots.
+**Name and origin.**
+- UCT in multi-player games: Sturtevant 2008, with Hearts, Spades and Chinese Checkers.
+- ISMCTS: Cowling, Powley and Whitehouse, IEEE TCIAIG 2012, with Dou Di Zhu, Lord of the Rings: The Confrontation, and Spades.
+- Deployed commercially in AI Factory Spades (Whitehouse et al., AIIDE 2013).
+- Also used for Doppelkopf (Sievers and Helmert), Jass (Niklaus et al.) and Oh Hell student projects.
 
-**How it works:**
-- Repeat N times: sample a full deal consistent with what the bot knows (and inference), solve or roll out each legal move in that perfect-information world, and add up the scores per move. Play the move with the best average.
-- GIB's algorithm: "For each move m ∈ M and each deal d ∈ D, evaluate the double dummy result of making the move m." It used a sample of 50 deals in most cases and 100–500 in competition, and filtered deals using hand-written explanations of the opponents' bids and opening leads.
-- GIB also used Monte Carlo for *bidding*: simulate the auction's continuations and evaluate the final contracts double-dummy.
-- NeuralPlay Oh Hell: randomly deal the unknown cards, try each legal card, play the deal to the end, repeat, and pick the best average. It shows a per-card "AI points estimate" under whichever scoring rule is selected.
+**How it works.**
+- **Determinized UCT** builds a separate UCT tree for each sampled deal and combines their statistics at the root. In Dou Di Zhu: 40 determinizations × 250 iterations.
+- **ISMCTS (single-observer)** builds one tree whose nodes are the searching player's *information sets*. Each iteration:
+  1. Sample a determinization consistent with the root information set.
+  2. Descend the tree, restricted to actions that are legal in that determinization. The selection formula accounts for the fact that each action is only sometimes available: UCB uses the number of times the action was available, not the parent's visit count.
+  3. Expand one node, run a random or heuristic playout, and back up the result.
+- **Multiple-observer ISMCTS** keeps a tree for each player, which handles partially observable opponent moves.
+- **Multi-player payoffs:** use vectors of rewards, with each player maximizing their own share, as in max^n.
+- **Results.** In Dou Di Zhu, ISMCTS (10,000 iterations) and determinized UCT both significantly outperformed AI Factory's commercial flat Monte Carlo agent over 1,000 games each. When that agent was given 100× its commercial number of iterations, the differences disappeared.
+- **Commercial Spades.** AI Factory used ISMCTS for its 4- and 5-star levels but kept knowledge-based *bidding*, because MCTS "is poor at making bidding decisions." They added heuristic knowledge to remove blunders that humans perceived as weak play.
+- **Human-like play.** Baier et al. (IEEE ToG 2018) trained networks to predict human moves in Spades (67.8% accuracy) and used them to bias MCTS toward human-like play.
+- **Hearts.** Sturtevant's UCT played "slightly better than existing programs in Hearts" and on a par in Spades. He showed that UCT in multi-player games computes a mixed-strategy equilibrium, whereas max^n computes a pure-strategy one. His free Hearts program used Monte Carlo sampling of opponents' hands with UCT.
 
-**Known failure modes:**
-- **Strategy fusion:** PIMC "believes it can use a different strategy in each world" when in fact it cannot tell the worlds apart.
-- **Non-locality:** it ignores how opponents' private information shaped how play reached this node.
-- Long, Sturtevant, Buro & Furtak (AAAI 2010) show that PIMC's success depends on game-tree properties: leaf correlation, bias, and the disambiguation factor (how fast hidden information is revealed). They find trick-taking games score well on these, which is why PIMC "will not suffer large losses in comparison to a game-theoretic solution" in many such games.
-- PIMC also undervalues information-gathering and information-hiding moves.
+**Strengths.**
+- Anytime and needs little domain knowledge.
+- ISMCTS shares statistics across worlds, which reduces (but does not eliminate) strategy fusion.
+- Proven in a shipped commercial game.
 
-**Strengths:** Simple, any-time, easy to run in parallel, state of the art in practice for Bridge and Skat card play. It directly optimises whatever leaf scoring is plugged in.
+**Weaknesses.**
+- Weak at bidding. Every deployed system found used another method to bid.
+- Playouts need heuristics to avoid blunders that look obvious to humans.
+- Still assumes the hidden cards are sampled uniformly unless an inference model is added.
+- No convergence guarantees in multi-player games.
 
-**Weaknesses:**
-- Strategy fusion.
-- It assumes opponents play double-dummy.
-- Quality depends heavily on how well the sampled deals are weighted.
-- Cost is (number of samples) × (solver cost).
+**Sources.** Cowling, Powley and Whitehouse 2012 (IEEE TCIAIG 4(2):120–143); Whitehouse, Cowling, Powley and Rollason, AIIDE 2013; Whitehouse PhD thesis (York); Sturtevant, "An Analysis of UCT in Multi-Player Games" (CG 2008 / ICGA J.); Baier et al. 2018.
 
-**Applicability to Ninety-Nine:**
-- Excellent fit for card play under all three objectives: put the exact Ninety-Nine scoring (or a score-state win-probability function) at the leaves.
-- For bidding, run PIMC per candidate discard to estimate the trick distribution, or reuse it to generate training labels for Approach 2.
-- Sampling must place the 6 hidden bid-cards and should weight worlds by plausible opponent discards.
-- When an opponent Reveals, that hand is known and the disambiguation factor rises sharply. When the bot Reveals, the opponents are effectively double-dummy against it, so PIMC's "opponents see everything" assumption becomes nearly correct (my inference).
-- Strategy fusion matters most early in the deal and in ducking decisions where the bot cannot tell the worlds apart.
+### 6. Multi-player minimax: max^n, paranoid and their pruning
 
-**Sources:** Ginsberg, "GIB: Steps Toward an Expert-Level Bridge-Playing Program" (IJCAI 1999) and JAIR 2001; Long et al., "Understanding the Success of Perfect Information Monte Carlo Sampling in Game Tree Search" (AAAI 2010); NeuralPlay Oh Hell help page.
+**Name and origin.** Max^n (Luckhardt and Irani), paranoid (Sturtevant and Korf 2000), and speculative and last-branch pruning (Sturtevant, IJCAI 2003). Tested on Hearts and Spades.
 
----
+**How it works.**
+- **Max^n:** each leaf returns a payoff vector, and at each node the player to move picks the child that maximizes their own entry. Tie-breaking rules matter.
+- **Paranoid:** assumes all opponents are working together against you. This reduces the game to two players, so ordinary alpha-beta pruning applies and the search goes deeper.
+- In card games both are run on perfect-information samples, as the inner solver in PIMC.
+- **Soft-max^n and prob-max^n** add opponent modelling: partial orderings of outcomes, or probabilities over opponent types.
 
-## Approach 6: Card-Location Inference (Constraint Dealing, Bayesian Weighting, Policy-Based Inference)
+**Strengths.** Clean theory. Max^n directly represents "everyone for themselves," which is the structure of exact-bid games. Paranoid gives deeper search.
 
-**Origin:** GIB (bid explanations), Kermit (table-based inference), Rebstock, Solinas, Buro & Sturtevant ("Policy Based Inference in Trick-Taking Card Games", IEEE CoG 2019), Solinas et al. (history filtering), AI-Factory Spades, BIS probability tables.
+**Weaknesses.**
+- Max^n allows little pruning.
+- Paranoid's assumption of a coalition is wrong in independent-play games.
+- **Conflicting reported results:**
+  - Sturtevant's comparison paper: paranoid outperforms max^n "by a lesser amount in Hearts" and they are "evenly matched in Spades."
+  - His thesis tables for 4-player Hearts: paranoid averaged 8.81 points per game and speculative max^n 5.34. In Hearts fewer points is better, so max^n won there.
+  - The setups differ, and I could not reconcile them. Treat the choice of opponent model as something to test empirically.
+- In simplified 3-player Spades, both algorithms "barely" beat a hand-made heuristic.
 
-**How it works:**
-- **Hard constraints:** voids revealed by failing to follow suit; played cards; known premium hands.
-- **Soft constraints from bidding:**
-  - Kermit uses "a table-based procedure that takes opponent bids or declarations into account in order to infer the likelihood of states."
-  - BIS precomputes Monte Carlo probability tables of card holdings.
-  - Spades data shows that P(4th seat holds A♠) falls as the sum of earlier bids rises.
-- **Policy-based inference:** weight each sampled world by the product, over all observed opponent actions, of P(action | that world) under a learned opponent policy, typically trained on human data. The authors report that it "vastly improves the inference as compared to previous work" and improves Kermit's play.
-- **History filtering:** Solinas et al. prove that building consistent histories is generally intractable and give an MCMC generator for trick-taking games.
+**Sources.** Sturtevant, "A Comparison of Algorithms for Multi-Player Games" (CG 2002); Sturtevant, "Last-Branch and Speculative Pruning Algorithms for Max^n" (IJCAI 2003); Sturtevant, UCLA PhD thesis.
 
-**Strengths:** The largest single lever on determinized search quality. Kermit's authors measured its gain from inference, "which has not generally been done in other card-playing programs".
+### 7. αμ search and the NooK neurosymbolic system (Bridge)
 
-**Weaknesses:** Needs a decent opponent model; can be exploited by deceptive play; adds cost per sample.
+**Name and origin.** αμ: Cazenave and Ventos (NukkAI / Paris-Dauphine), arXiv 1911.07960 and IJCAI 2020, with Pareto-front optimizations at CoG 2021. NooK is NukkAI's hybrid system, demonstrated in March 2022.
 
-**Applicability to Ninety-Nine:**
-- Critical. The discard is the opponent's most informative action, and it fixes their bid.
-- Weight worlds by P(opponent chose these 3 bid-cards | their 12 cards), using the bot's own discard evaluator (Approach 2) as the opponent model.
-- Update the weights from play: a player who ducks or overtakes reveals their remaining need.
-- A Declare makes the opponent's bid-card suits sum public, a strong constraint. A Reveal makes their hand fully known.
-- A player who failed keeps their bid-cards hidden, so post-deal learning from human games only partly observes them.
-- Serves objectives (a), (b) and (c) equally.
-
-**Sources:** Rebstock et al., CoG 2019 (arXiv 1905.10911); Buro et al., IJCAI 2009; Solinas et al., "History Filtering in Imperfect Information Games"; Cohensius et al.
-
----
-
-## Approach 7: Corrections to PIMC (αμ, Recursive IIMC, EPIMC, Single-Dummy Search)
-
-**Origin:** Cazenave & Ventos (Bridge, 2019; "Optimizing αμ", CoG 2021); Furtak & Buro (Skat, CIG 2013); EPIMC (arXiv 2408.02380, 2024); GIB's single-dummy solver.
-
-**How it works:**
+**How it works.**
 - **αμ:**
-  - Search M moves deep for the Max side. At Max nodes the *same* move must be played in all worlds still possible, which removes strategy fusion for Max.
-  - Min (the opponents) may choose a best reply per world, a conservative assumption that opponents have perfect information.
-  - Each node holds a **Pareto front of win/loss vectors** over the sampled worlds.
-  - At M=0 it reduces to PIMC; deeper M fixes more fusion. It is "an anytime solution… that solves the strategy fusion problem when given enough time".
-  - Cazenave & Ventos report that it outperforms PIMC in Bridge.
-- **Recursive IIMC (RecPIMC):** the top-level player samples worlds, but rollouts are played by a lower-level *imperfect-information* player (itself PIMC) rather than a double-dummy solver. Furtak & Buro report that RecPIMC "performs considerably better than PIMC search" in synthetic games and in Skat, where PIMC was the state-of-the-art cardplay algorithm. A University of Alberta thesis reports it selects actions about 20× slower than PIMC, and Cazenave et al. note it "takes much more time to complete than PIMC."
-- **EPIMC:** postpones the perfect-information leaf evaluator to deeper levels to reduce strategy fusion.
+  - An anytime search over a set of sampled worlds, where M is the search depth in declarer moves.
+  - At the declarer's (Max) nodes it **must play the same card in every world** that is still valid. This removes strategy fusion.
+  - At defenders' (Min) nodes it lets them respond optimally in each world: a conservative assumption that the opponents can see everything.
+  - Each node's value is a set of vectors (win or loss in each world), pruned to a Pareto front. Leaves at depth M are evaluated with a double-dummy solver.
+  - With M=1 it reduces to PIMC, and larger M fixes more of PIMC's errors. Authors' result: it outperforms PIMC in Bridge card play.
+- **NooK:**
+  - Press accounts describe a "white box" hybrid: symbolic rules of the game plus learning from play.
+  - Fortune reports that its neural networks are used "mostly to figure out the opening strategies." Co-founder Véronique Ventos says it could learn from about 200 examples. That is a developer claim and has not been verified.
+  - NukkAI has not published a full architecture paper for NooK that I could verify. The αμ papers by its co-founder are the closest primary source.
 
-**Strengths:** Fixes PIMC's main theoretical flaw while keeping its sampling-based structure.
+**Strengths.**
+- Fixes PIMC's best-known flaw.
+- Explainable.
+- Strongest documented human-comparison result in any trick-taking game.
 
-**Weaknesses:** Cost grows quickly with depth. αμ as published assumes win/loss (binary) outcomes for a two-sided game.
+**Weaknesses.**
+- The cost grows quickly with depth.
+- Assuming omniscient defenders is pessimistic.
+- So far only declarer play has been shown. Bidding and defence were explicitly out of scope.
 
-**Applicability to Ninety-Nine:**
-- (a) Binary success maps well onto αμ's win/loss vectors. αμ was designed for Bridge contracts, which are threshold goals; exact-match is a two-sided threshold (I'll add here: this is my inference).
-- (b, c) Points or win-probability need αμ generalised to real-valued vectors, or Pareto fronts over score vectors, with 3-player max^n at Min nodes.
-- The small 9-trick game makes RecPIMC's 20× overhead more affordable than in Skat.
-- Most valuable for ducking and "clarify" plays like Parlett's "lead a middling card early", where PIMC's assumption of later perfect knowledge is most misleading.
+**Sources.** Cazenave and Ventos, arXiv 1911.07960; Cazenave, Legras and Ventos, CoG 2021; coverage of the NooK challenge in Fortune, The Guardian and Singularity Hub (April 2022).
 
-**Sources:** Cazenave & Ventos, "The αμ Search Algorithm for the Game of Bridge" (arXiv 1911.07960); Cazenave, Legras & Ventos, "Optimizing αμ" (CoG 2021); Furtak & Buro, "Recursive Monte Carlo Search for Imperfect Information Games" (CIG 2013); Furtak PhD thesis (Alberta 2013); arXiv 2408.02380.
+### 8. Neural networks plus double-dummy solving (Ben, open-source Bridge)
 
----
+**Name and origin.** Ben, by Lorand Dali (open source, GPL-3.0, 2022–; github.com/lorserker/ben). It is deployed as "Ben on BBO" and on IntoBridge.
 
-## Approach 8: MCTS / UCT and Information Set MCTS (SO-ISMCTS, MO-ISMCTS)
+**How it works.**
+- Separate neural networks handle bidding (recurrent/LSTM over the auction), the opening lead, card play, and a "bid info" network.
+- The bid-info network predicts the hidden hands' shapes and high-card points from the auction. It is used to deal *biased* samples for simulation.
+- **Bidding:**
+  - The network proposes candidate calls (its "insta_score").
+  - Candidates above a threshold are checked by sampling deals consistent with the auction.
+  - Each candidate is evaluated by double-dummy solving or by a neural double-dummy estimator.
+- **Card play:**
+  - Ben originally ran PIMC with the DDS solver.
+  - The BBO version added a play engine that does not rely on double-dummy analysis. It uses double-dummy analysis only when the hidden hands are nearly known (late in the hand, after a revoke-free show-out, or after a very descriptive auction).
+  - It also added "human-like play" trained on 100 million ACBL hands played by human pairs on BBO.
+- The bidding model was first trained to imitate GIB, then retrained on Ben's own games (a form of bootstrapping).
 
-**Origin:** UCT (Kocsis & Szepesvári 2006). Used in Spades (Sturtevant 2008; BIS's UCT module; AI-Factory), Doppelkopf (Sievers & Helmert, par-human), Jass (JassTheRipper, determinized MCTS), and Dou Di Zhu, where Cowling, Powley & Whitehouse introduced ISMCTS (IEEE TCIAIG 2012).
+**Strengths.** Fully open and reproducible. Shows how a learned belief model can feed a sampler.
 
-**How it works:**
-- **Determinized UCT:** run UCT in each sampled world and combine the root statistics.
-- **SO-ISMCTS** (single observer): build one tree whose nodes are the *root player's information sets*. Each iteration samples one determinization and restricts selection, expansion and simulation to the branches consistent with it.
-- **MO-ISMCTS** (multiple observer): keeps one tree per player, so opponents' moves are chosen from *their* information sets, which helps against partially observable opponent moves.
-- **UCB1 selection:** x̄ + C√(ln n / n_i).
-- **BIS's Spades UCT:** each iteration deals the unseen cards, plays heuristic rollouts, and backs up the points gap between the two sides.
+**Weaknesses.** The author says it is "not superior over human experts or even over other bots." It is tied to bidding systems learned from other bots.
 
-**Strengths:**
-- No solver needed.
-- Any reward can be used, including a score-state win probability.
-- Reduces strategy fusion by sharing statistics across worlds.
-- Any-time.
+**Sources.** github.com/lorserker/ben; BBO news, "About Ben on BBO"; computerbridge.se Ben page.
 
-**Weaknesses:**
-- Information leakage: playout opponents adapt to the sampled world (Furtak & Buro's critique).
-- Needs many iterations.
-- In Spades, UCT only beat rule-based play in the last 3–5 tricks under a 3-second limit.
-- AI-Factory found "Monte Carlo Tree Search is poor at making bidding decisions".
-- With 1,600 node expansions per move, MCTS won only 16.7% of Chinese Checkers games against paranoid (from a Maastricht study of multi-player search).
+### 9. Deep reinforcement learning from self-play (the main body of exact-bid work)
 
-**Applicability to Ninety-Nine:**
-- Good for play under objectives (a), (b) and (c): backpropagate the exact per-deal score, the contract-success indicator, or a win-probability estimate.
-- The bid/discard step could be the root of an ISMCTS (220 actions), but the evidence suggests static evaluators bid better.
-- MO-ISMCTS fits the premium phase, where opponents act on different information.
+**Name and origin.**
+- Wizard DQN: Schumacher and Pleines, IEEE CoG 2022, arXiv 2205.13834, code at github.com/jonas-schumacher/drl-pomdp.
+- Wizard model-based RL: Backhus, Nonaka et al., IEEE GCCE 2013.
+- meRLin (PPO, Wizard).
+- wizard-rl (REINFORCE).
+- PANES, which combines NFSP and MCTS (Judgement/Oh Hell).
+- SkullKI (PPO and MCTS, Skull King).
+- In non-exact-bid games, the Batak work (supervised bidding plus Monte Carlo RL for play) and RLCard environments (DQN, NFSP, Deep Monte Carlo) are cited as related work.
 
-**Sources:** Cowling, Powley & Whitehouse, "Information Set Monte Carlo Tree Search" (IEEE TCIAIG 4(2), 2012); Whitehouse et al., Dou Di Zhu (CIG 2011); Browne et al., MCTS survey (2012); Cohensius et al. (appendix F.3); Niklaus, JassTheRipper MSc thesis (Fribourg 2019); Sievers & Helmert, "A Doppelkopf Player Based on UCT" (2015).
+**How it works (Wizard DQN, 4 players, 15 rounds).**
+- **Problem setup.** Each round is two interleaved partially observable decision problems:
+  - Bidding is a one-step decision.
+  - Play is a multi-step decision.
+- **Observations.**
+  - Bidding input (one-hot): own cards, seat position, trump suit, earlier bids.
+  - Play input adds: tricks taken so far, position in the trick, the suit to follow, and the highest card in the current trick.
+- **Networks.**
+  - One pair of fully connected networks per round size (r = 1…15), each with three hidden layers.
+  - Illegal cards are masked out.
+  - Reward: the round's points (+20+10·bid if exact, −10·|bid−tricks| otherwise), normalized to [0,1] and shared by the bidding and play networks.
+- **Training (self-play).**
+  - All 4 seats share one network and one replay buffer.
+  - The network is trained every 10 rounds, and 10% of the target network is replaced every 20 rounds.
+  - Hyperparameters: γ=1.0; ε decayed exponentially from 1.0 to 0.01 over 90% of training; replay buffer 300k (bidding) or 600k (play); batch size 1024; Adam optimizer; learning rate 5e-4; ReLU activations.
+  - The authors stress that large buffers and batches were vital.
+- **Results (bot vs bot only).**
+  - Exact-bid accuracy of 66–87% in self-play. The curve is U-shaped: 87% in round 1, about 65–67% in middle rounds, about 80% in round 15.
+  - One DQN agent against three rule-based agents won 80% of 10,000 full games. Against random agents, DQN won more than 99.9%.
+  - Bidding later in the order clearly helps, because the agent sees earlier bids.
+- **Negative results.**
+  - An LSTM summary of the game history did not help.
+  - A tree search over sampled states (uniform, or from a learned state estimator with hidden layers [200, 200, 300]) did not beat plain DQN.
+  - With the true state, accuracy reached up to 99% in late rounds, so the gap is the value of the hidden information.
+  - Wizard is not strictly competitive: rule-based agents scored *better* when more DQN agents were at the table.
 
----
+**Other systems.**
+- **Backhus et al. 2013.** A multi-layer perceptron trained by supervised learning to predict tricks actually won, used for bidding. Play used model-based RL, with an MLP evaluating sampled next states. Reported win share rose from 0% to about 25.68% in 4-player games, against other agents.
+- **wizard-rl (REINFORCE).** The bid policy collapsed: within a few hundred updates it stopped distinguishing hands and never bid above 6 tricks in 20-card rounds, where the expectation is 6.67. The fix was to treat the bid as a *prediction*: an expected-value bidding rule on top of a learned trick predictor. The developer reports self-play scores around 205–210.
+- **PANES (Judgement).** NFSP combined with MCTS at decision time. It uses a 454-dimensional observation (hand bitmask, trump, bids, tricks, the current-trick slots, played-card history, phase, and hand-strength heuristics), the hook rule, and ±1 contract-hit rewards. The README reports no results against humans.
+- **meRLin.** PPO for card play plus a separate trick-prediction network. It is the only RL agent found with any human test, and only a qualitative one.
 
-## Approach 9: Game-Theoretic Equilibrium Methods (CFR, MCCFR, Online Outcome Sampling, Deep CFR, ReBeL / Student of Games)
+**Strengths.** Needs no human data. Learns the exact-bid coupling between bidding and play end to end. Very fast once trained.
 
-**Origin:** Poker (Zinkevich et al. 2007; Libratus/Pluribus). Applied to card games mostly in small variants (e.g. Pasur via GPU CFR).
-
-**How it works:**
-- At each information set, keep a cumulative counterfactual regret R(I,a). The next strategy is regret matching: σ(I,a) ∝ max(R(I,a),0).
-- The *average* strategy converges to Nash equilibrium in two-player zero-sum games at a rate of O(1/√T).
-- MCCFR samples chance outcomes and actions.
-- **Online Outcome Sampling** is an online search version of MCCFR that "preserves its convergence to Nash equilibrium" and "can overcome the problem of non-locality".
-- Deep CFR, ReBeL and Student of Games replace tables with neural networks and combine CFR with search.
-
-**Strengths:**
-- The only family with theoretical guarantees against non-locality and exploitation.
-- Mixed strategies naturally randomise discards or bids, so the bot is hard to read.
-
-**Weaknesses:**
-- Guarantees apply only to two-player zero-sum games. Ninety-Nine is 3-player and general-sum.
-- Large information sets: a Skat first decision can have about 4.3×10^9 states.
-- The Skat outer-learning paper (2025) states that "applying game theory with Nash equilibria or backward analyzes like regret minimization currently seem either inaccurate or computationally infeasible" for early play.
-
-**Applicability to Ninety-Nine:** Weak to moderate.
-- Promising for small subgames: the premium-bid call (Pass/Declare/Reveal) given abstracted hand strength, and endgames.
-- Against a Revealer the game is effectively two-vs-one and close to zero-sum (bidder vs coalition), where CFR-style reasoning is more justified (my inference).
-- Not demonstrated in any exact-bid game I found.
-
-**Sources:** Lanctot/Lisý et al., "Online Monte Carlo Counterfactual Regret Minimization for Search in Imperfect Information Games" (AAMAS 2015); Brown et al., "Deep Counterfactual Regret Minimization" (arXiv 1811.00164); Schmid et al., "Student of Games" (Science Advances 2023); Edelkamp et al., outer-learning Skat paper (arXiv 2512.15435).
-
----
-
-## Approach 10: Supervised Imitation from Human Game Logs
-
-**Origin:** Skat (Rebstock, Solinas & Buro, "Learning Policies from Human Data for Skat", CoG 2019; Solinas et al., AAAI 2019), Spades (Baier et al., "Emulating Human Play in a Leading Mobile Card Game", IEEE ToG 2018, trained on human gameplay data from 27,592 AI Factory Spades games), Doppelkopf (Obenaus LSTM thesis), Batak.
-
-**How it works:**
-- Train policy networks on (state, human action) pairs.
-- **Skat:** pre-cardplay networks for bid / pickup / declare / discard. Naively taking the maximum-value action did poorly. "Max-likelihood-value" variants worked better, and MLV.85 was the best bidder against Kermit.
-- Solinas et al. used networks to improve the evaluations inside Kermit's search.
-- **Spades:** a human-move prediction network reached 67.8% accuracy.
-- **Doppelkopf:** an LSTM next-card predictor reached human-level prediction, but "did not improve the UCT player significantly".
-
-**Strengths:** Human-like play; provides the opponent models that inference needs.
-
-**Weaknesses:**
-- Needs large logs; no Ninety-Nine corpus is known.
-- Copies human errors.
-- Failed players' bid-cards are never revealed in Ninety-Nine, so logs label targets only partially.
-
-**Applicability to Ninety-Nine:** Possible only after the user's platform collects games. In the meantime, bot self-play logs can stand in. Neutral across the three objectives, since it copies the behaviour of the humans in the data.
-
-**Sources:** Rebstock et al. (arXiv 1905.10907); Rebstock MSc thesis (Alberta 2019); Solinas, Rebstock & Buro (arXiv 1903.09604); Baier et al. (2018); Obenaus (FU Berlin 2017).
-
----
-
-## Approach 11: Deep Reinforcement Learning and Self-Play
-
-**Origin:** Wizard (Backhus et al. 2013; Schumacher & Pleines DQN, CoG 2022; meRLin PPO; wizard-rl REINFORCE), Hearts (Sturtevant & White TD), Dou Dizhu (DouZero), Bridge bidding (Yeh, Hsieh & Lin; Rong, Qin & An), Judgement/Oh Hell (NFSP+MCTS hobby repo), Doppelkopf (linear-regression RL).
-
-**How it works:**
-- **Wizard DQN (Schumacher & Pleines):**
-  - Two interleaved POMDPs. Bidding is a one-step decision (one network per round mapping hand + seat + trump + previous bids to Q-values over bids). Playing is a multi-step decision with tricks-won as input and illegal cards masked.
-  - **The only reward is the round score scaled to [0,1], shared by both phases**, so no hand-written ducking logic is needed.
-  - γ=1.0; ε decays from 1.0 to 0.01; replay buffers 300k/600k; batch 1024; learning rate 5e-4.
-  - Results: bid accuracy (bid = tricks taken) of about 66–87% in self-play, U-shaped across rounds. Above 55% against three rule-based agents with no retraining. Over 10,000 games, one DQN against three rule-based agents won 80% of games.
-  - Adding an LSTM over the card history, or sampling hidden cards and then searching, did *not* beat the basic DQN.
-- **wizard-rl (REINFORCE self-play):** the RL bidding policy collapsed (it stopped distinguishing hands). It was replaced by a supervised trick-count predictor plus an "expected-value bidding rule" because "the bid is a prediction, not a control problem". Prediction error at bid time fell from 6.5 to 1.4 tricks.
-- **meRLin:** PPO for play plus a separate neural trick predictor. The README claims it "significantly outperforms" rule-based bots, but humans adapted and won most later games.
-- **Hearts:** TD(λ) with a linear function approximator over automatically combined atomic features.
-- **DouZero:** Deep Monte Carlo with action encoding and parallel actors. It "outperformed all the existing DouDizhu AI programs in days of training" on one server with four GPUs, and ranked first of 344 agents on Botzone.
-- **Bridge bidding DRL:** learns bidding from raw cards and compares favourably with Wbridge5.
-
-**Strengths:**
-- Optimises the true objective end to end, including exact-match scoring, setting opponents and (with score-state inputs) game win probability.
-- Very cheap per decision once trained.
-
-**Weaknesses:**
-- Large training cost and sensitivity to hyperparameters.
+**Weaknesses.**
+- Non-stationary multi-agent training.
 - Bidding collapse.
-- Exploitable by adapting humans.
-- In trick-taking games with longer horizons, deep networks "have shown only marginal impact in complex card games such as Bridge or Skat" (outer-learning paper, citing Sychrovský et al. 2025).
+- Separate networks per hand size.
+- Evaluated only against weak baselines.
+- The one human test showed rapid human adaptation and exploitation.
+- No published exact-bid RL agent has shown strength against human experts.
 
-**Applicability to Ninety-Nine:**
-- Strong fit for objectives (b) and (c): the reward can be the exact deal score, or the final game result with score-state features.
-- The 220-way discard action and the coupled bid/hand problem make RL-learned bidding risky given the Wizard collapse. The documented fix is a supervised distribution predictor plus a decision rule.
-- Self-play creates its own data, so no human corpus is needed.
+**Sources.** arXiv 2205.13834; Backhus et al., GCCE 2013 (DOI 10.1109/GCCE.2013.6664846); github.com/JonathanSierks/wizard-rl; github.com/cmwaters/wizard_rl_agent; github.com/Jotunn9025/Trick-Taking-Card-Games (PANES); github.com/jAc0bll/SkullKI.
 
-**Sources:** Schumacher & Pleines, arXiv 2205.13834 (code jonas-schumacher/drl-pomdp); Backhus et al., IEEE GCCE 2013; GitHub cmwaters/wizard_rl_agent and JonathanSierks/wizard-rl; Sturtevant & White, "Feature Construction for Reinforcement Learning in Hearts" (CG 2006); Zha et al., "DouZero" (ICML 2021, arXiv 2106.06135); Yeh, Hsieh & Lin (IEEE ToG 2018); Rong, Qin & An (AAMAS 2019); GitHub Jotunn9025/Trick-Taking-Card-Games.
+### 10. Monte Carlo heuristics with a supervised calibration layer for bidding (BIS, Spades)
 
----
+**Name and origin.** Bidding-in-Spades (BIS), from Technion, Ben-Gurion University and PARC (Cohensius, Meir, Oved and Stern), arXiv 1912.11323.
 
-## Approach 12: Generative Observation-Space Planning (GO-MCTS, Transformers)
+**How it works.**
+- **Regular bid ("regularTakes").** The rule-plus-probability-table count from approach 1, adjusted by the sum of earlier bids.
+- **Nil value.**
+  - Assume suits are almost independent: P(nil) ≈ Π over suits of P(no trick in that suit | cards held in that suit). Only the three lowest cards per suit are treated as dangerous.
+  - Each suit holding's probability is precomputed by dealing the rest of that suit 100,000 times.
+  - A factor of ×1.15 is applied for a void.
+- **Calibration ("success curves").** A supervised model maps (nil value, earlier bids) to the actual nil success rate. It was learned from 2 million rounds of online games played in December 2018, each with three bots and one human, using only rounds where the agent bid nil.
+- **Decision.** Bid nil if 100·p − 100·(1−p) exceeds a threshold (25 points by default, moved at the end of the game); otherwise bid regularTakes.
+- **Results.** See the table above: 56% of games won against humans, against 54% for the old rule-based bidder paired with the same playing module.
 
-**Origin:** Rebstock, Solinas, Sturtevant & Buro (arXiv 2404.13150, 2024); tested on Hearts, Skat and The Crew.
+**Strengths.** Turns a cheap heuristic into a calibrated probability using real outcomes. Treats bidding as a choice of goal, which matters directly in exact-bid games. Can be plugged into any playing module.
 
-**How it works:**
-- A transformer, trained by population-based neural fictitious self-play, models the next observation given the observation history and an action.
-- MCTS then searches over generated *observation sequences*, never sampling full hidden states.
-- Tree nodes are observation histories; UCT selection is used.
+**Weaknesses.** Assumes suits are independent, which breaks when players are void. Needs gameplay logs. Focuses on the nil-or-not decision.
 
-**Strengths:** Avoids explicit determinization, so there is no strategy fusion from solving open worlds. Inference is built into the generative model.
+**Sources.** Cohensius, Meir, Oved and Stern, "Bidding in Spades" (ECAI 2020 / arXiv 1912.11323).
 
-**Weaknesses:** Heavy training; the authors report that bootstrapping from a weak rule-based policy produced a player worse than the baseline; still a research method.
+### 11. Neural networks guiding MCTS (Doppelkopf, Jass)
 
-**Applicability to Ninety-Nine:** Promising for the bid-to-play link: the model can learn what a given opponent discard or declaration implies about later play. Supports any objective as the MCTS return. Unproven in exact-bid games.
+**Name and origin.**
+- Doppelkopf: Sievers and Helmert (UCT with card-assignment generation); Dockhorn et al. 2017 (neural network decision heuristic); Obenaus (LSTM next-card prediction).
+- Jass: Niklaus et al. (AAAI-20 RLG workshop and master's thesis).
 
-**Sources:** Rebstock et al., "Transformer Based Planning in the Observation Space with Applications to Trick Taking Card Games" (arXiv 2404.13150).
+**How it works.**
+- **Doppelkopf.** A feed-forward network classifies expert moves.
+  - Inputs: 384 dimensions (cards in hand, cards played and so on, over a 48-card deck).
+  - Outputs: 24, one per card type.
+  - Trained on moves recorded from an online Doppelkopf platform.
+  - It replaces random rollouts inside UCT by predicting probable plays.
+- **Jass.** A deep network is trained for three tasks: the action, the value, and the *card distribution* (which player holds which card).
+  - P-DMCTS and P-ISMCTS draw their determinizations from that predicted distribution instead of uniformly.
+  - The comparison covers DMCTS, ISMCTS, DNN-only, value-network and rule-based bots.
 
----
+**Strengths.** Learned rollouts and belief sampling substantially improve plain MCTS at low cost.
 
-## Approach 13: Opponent Modelling and Adaptive Thresholds
+**Weaknesses.** Needs expert game logs. The Jass authors note that "super-human performance has not yet been achieved" in card games of this type.
 
-**Origin:** Spades / multiplayer (Sturtevant & Bowling's soft-max^n; Sturtevant, Zinkevich & Bowling's prob-max^n, AAAI 2006); Skat (Long & Buro, "Real-Time Opponent Modelling in Trick-Taking Card Games", IJCAI 2011).
+**Sources.** Dockhorn et al. 2017; Sievers and Helmert, "A Doppelkopf Player Based on UCT"; Niklaus et al., AAAI-20 RLG workshop paper; Schumacher and Pleines (on Obenaus).
 
-**How it works:**
-- **Soft-max^n** and **prob-max^n** replace max^n's single assumed opponent reply with sets of plausible replies or probabilistic opponent models.
-- **Long & Buro's adaptive Skat bot:** after each hand it post-processes card play to estimate opponents' mistake rates, then adjusts its bidding threshold. In one setting it exceeded Kermit's average by 57 points.
+### 12. Generative Observation MCTS with transformers (GO-MCTS)
 
-**Strengths:** Exploits weaker opponents; tunes risk to the actual table.
+**Name and origin.** Rebstock, Solinas, Sturtevant and Buro, arXiv 2404.13150 (2024). Tested on Hearts, Skat and The Crew.
 
-**Weaknesses:** Needs observation history; can be exploited in turn.
+**How it works.**
+- A transformer is trained as a generative model of *the next observation*, given the agent's observation history. It treats game logs as sequences, much like language.
+- MCTS then runs directly in observation space. The transformer generates opponents' moves and new observations, initial values, final outcomes and move legality, so no world ever needs to be determinized.
+- Training uses iterative, population-based neural fictitious self-play, with no human data.
+- The authors report results they describe as promising in all three games, against bots only.
 
-**Applicability to Ninety-Nine:** Directly useful for objective (b): setting weak opponents is worth more, and the success thresholds for Declare or Reveal depend on how well opponents disrupt. Human-vs-bot settings benefit most.
+**Strengths.** Avoids enumerating information sets and the strategy fusion that comes with sampled worlds. One framework works across several games.
 
-**Sources:** Long & Buro, IJCAI 2011; Sturtevant, Zinkevich & Bowling, AAAI 2006; Cohensius et al. (related work).
+**Weaknesses.** Heavy compute for training and for inference at decision time. The authors note implementation work is still needed before interplay with humans can be studied. No human evaluation.
 
----
+**Sources.** arXiv 2404.13150.
 
-## Approach 14: Score-State / Win-Probability-Aware Layers
+### 13. Statistical "outer-learning" winning tables (Skat, generalizable)
 
-**Origin:** Spades BIS end-of-game rules; Bridge scoring forms (matchpoints vs IMPs change GIB's objective); Skat outer-learning statistics.
+**Name and origin.** Stefan Edelkamp (Charles University), "Outer-Learning Framework…: A Case Study in Skat," AAAI-format paper, arXiv 2512.15435 (December 2025). Builds on his 2019–2024 Skat work, which was later generalized to Belote, Schafkopf, Euchre, Tarot, Doppelkopf and Spades.
 
-**How it works:**
-- BIS notes that "maximizing the expected points in the round is a good approximation to maximizing the winning probability" except when a side can win the game this round.
-- It then becomes risk-seeking when opponents are about to win: for example, it bids so the sum of all bids is 14 (one more than the 13 tricks), guaranteeing someone fails, even though "this modification may yield negative expected points". It becomes risk-averse when ahead: it bids one less, or avoids nil.
-- With end-game rules, BIS won 52% of games against itself without them, while scoring *fewer* average points. With a 1-point game goal, its win rate rose further while average points fell.
+**How it works.**
+- **Pick a question Q**, for example "what is the win probability of this game type with these 12 cards?" or "which card should a defender open with?"
+- **Choose a small set of relevant winning features** (taken from Skat expert Gößl's book).
+- **Hash games into buckets.** Pack each game's feature vector into an integer with a perfect hash, then keep (games won, games played) counts in each bucket.
+- **Use layered tables.** A foreground table holds the full feature set; a background table with fewer features is used when a bucket is empty.
+- **Outer-learning loop.**
+  - The tables start from a corpus of human games.
+  - The AI then plays millions of self-play games, which are recorded in a PGN-like notation and merged into the tables.
+  - Quality is measured as agreement with an open-card solver's result.
+  - No neural networks are involved.
 
-**Strengths:** Cheap; captures most of the gap between points and wins.
+**Strengths.** Cheap, interpretable and incremental. Aimed at the early-game decisions (bidding, game choice, discards, opening leads) where search is weakest.
 
-**Weaknesses:** Hand-crafted; a principled version needs a win-probability model V(score vector, deals remaining, dealer, trump).
+**Weaknesses.**
+- Features must be designed by hand.
+- Tables can be sparse.
+- Measured against a solver, not against humans.
 
-**Applicability to Ninety-Nine:**
-- Essential for objective (c).
-- Implementable as a lookup table or regression of P(win | cumulative scores, mode, deals left, next trump), estimated by simulating whole games with a fixed bot.
-- Use it as the leaf utility in PIMC/MCTS, or rank discards by expected Δ(win probability) rather than expected points.
-- Ninety-Nine adds two specifics:
-  - The next deal's trump depends on how many succeed this deal.
-  - First-to-100 ends only after the current deal, with the highest total winning. So late-game Reveals (+60) can be the right risk-seeking play (my inference).
+**Sources.** arXiv 2512.15435.
 
-**Sources:** Cohensius et al., Sec. 4.4, App. E and G.1; Ginsberg JAIR 2001.
+### Approaches searched for but not found in this domain
 
----
+- **Counterfactual regret minimization (CFR):** I found no CFR-based trick-taking bot. Niklaus et al. note that CFR's guarantees apply to two-player games and that it converges slowly compared with MCTS. Edelkamp calls equilibrium methods "inaccurate or computationally infeasible" for early-game play in these games.
+- **Evolutionary or genetic methods:** none found in the sources reviewed. This is a gap in my search, not proof that they don't exist.
+- **AlphaZero-style search with a policy and value network:** not found for exact-bid games. GO-MCTS is the closest example.
+- **Very recent work:** a December 2026 Skat paper, "Mixed Canonical League Play for Skat" (arXiv 2612.10070), uses a search player as teacher, examiner and benchmark. I saw only its title and reference list, so its details are unverified.
 
-## Exact-Match-Specific Techniques (Research Question 5)
+## Summary Comparison
 
-What has been tried in exact-bid and trick-avoidance games:
+| Approach | Main games | Computational cost (runtime / training) | Accuracy / strength evidence | Complexity to implement |
+|---|---|---|---|---|
+| Hand-crafted rules and point-count evaluation | All (XSkat, Wizard baseline, Spades bidders) | Negligible / none | Weakest in every comparison: XSkat 519 vs Kermit 1201; Wizard rule agent loses about 80/20 to DQN | Low |
+| PIMC + double-dummy solver | Bridge (GIB, WBridge5), Skat, Hearts, Oh Hell (NeuralPlay) | High at runtime (many solver calls per move) / none | Expert-level backbone (GIB, Kermit); known strategy-fusion errors | Medium (a fast solver is the hard part) |
+| Learned tables (GLEM) + Bayesian inference (Kermit) | Skat | Low per evaluation, plus PIMC / offline fitting on 22M games | Expert-level against world-class humans; inference adds about 200 points per series | Medium–high (feature design, data) |
+| Imitation policies + policy inference | Skat | High (network calls per world) / supervised training on server logs | State of the art for pre-card-play; improved Kermit's card play | High |
+| ISMCTS / determinized UCT | Spades (commercial), Dou Di Zhu, Hearts, Doppelkopf, Jass | Medium–high, anytime / none | Beat commercial knowledge-based AIs; weak at bidding | Medium |
+| max^n / paranoid | Hearts, Spades (research) | High (little pruning in max^n) / none | Barely beats heuristics in simplified Spades; mixed results in Hearts | Medium |
+| αμ / NooK | Bridge declarer play | Very high (grows with depth M) / NooK's learning parts undisclosed | Best human-comparison result (83% of sets against 8 world champions), declarer only | High |
+| NN + DDS hybrid (Ben) | Bridge | Medium–high / supervised training on GIB and human hands | Decent; developer says it is not superior to experts or other bots | High (but open source) |
+| Self-play deep RL (DQN, PPO, REINFORCE, NFSP) | Wizard, Oh Hell, Skull King | Very low at inference / high training cost, unstable | 66–87% exact-bid accuracy in Wizard self-play; humans exploited the one tested agent | Medium (bidding collapse is a known pitfall) |
+| Monte Carlo heuristic + supervised calibration (BIS) | Spades bidding | Low at runtime / precomputed tables plus logs | Won 56% against recreational humans (vs 54% for the old rule-based bidder with the same playing module) | Low–medium |
+| NN-guided MCTS (rollouts and belief sampling) | Doppelkopf, Jass | Medium–high / supervised on expert logs | Better than plain MCTS; not superhuman | Medium–high |
+| GO-MCTS (transformer) | Hearts, Skat, The Crew | Very high / large self-play training | Promising, bot-vs-bot only | Very high |
+| Outer-learning winning tables | Skat (generalizable) | Very low at runtime / large self-play generation | Better agreement with solver results; no human test | Low–medium |
 
-1. **A full trick-count distribution, then an expected-score decision.**
-   - The range-bidding Oh Hell simulator randomly deals the unseen cards 40 times to estimate the trick-count distribution, bids the option with the highest expected score, then plays to win or shed tricks to hit its target.
-   - wizard-rl's final design pairs a supervised predictor with an expected-value bidding rule.
-   - Exact analysis of one-card Oh Hell under 10+tricks scoring gives a closed form: bid 1 if and only if P(win) > 1/2.
-2. **Simulated P(bid made).** NeuralPlay's "Analyze bid" estimates the success chance of each bid. Its levels 4–6 Monte Carlo play maximises expected score under the selected rules, so ducking comes out of the simulation rather than from rules.
-3. **Thresholds on success probability.** Kermit's B=0.6, and BIS's nil-versus-regular comparison with a 25-point threshold.
-4. **Suit-independent zero-trick calculus.**
-   - BIS approximates Pr(nil | hand) ≈ ∏ over suits of Pr(nil(suit) | cards held in that suit), using 100K-deal Monte Carlo tables per suit holding and treating only the three lowest cards per suit as dangerous.
-   - It notes that the same relaxation was used for Skat null games (Edelkamp's AND-OR belief-space search for the Nullspiel).
-   - Spades also counts "sure takes" by worst-case analysis to avoid unwanted tricks ("bags").
-5. **End-to-end RL on the deal score** (the Wizard DQN), which learns ducking implicitly. Prediction accuracy is U-shaped by hand size, and perfect information during play raises late-round accuracy to about 99%. So the remaining error comes mainly from imperfect bidding.
-6. **Negative evidence.** In Amend & Zach's Temple University CIS5603 project (2021), the tree search "always bids maximum hand size" and averaged 18 points in a 9-round game versus 44 for a random player, the clearest illustration of why maximise-tricks evaluators fail in exact-bid games.
+## Recommendations
 
-**Implementable Ninety-Nine adaptation (my inference, not from a source):**
-- Estimate each card's win probability p_i, conditioned on trump, suit lengths and likely discards.
-- Combine them by Poisson-binomial dynamic programming: P_k ← P_k·(1−p_i) + P_{k−1}·p_i over the 9 cards, giving P(tricks = k).
-- Score each discard d as P_d(tricks = bid(d)).
-- This assumes independence between cards; PIMC rollouts or a learned 10-class head correct for that.
-- Parlett's advice to keep extremes (A/K, 7/6) and discard middles is precisely variance reduction on this distribution.
-
----
-
-## Cross-Cutting Answers to the Five Research Questions
-
-1. **Hand evaluation.** In rough order of strength:
-   - additive point counts and LTC;
-   - per-card survival-probability tables (BIS);
-   - learned GLM or logistic evaluators over hand features (Kermit);
-   - neural trick regressors (Mossakowski & Mańdziuk; Wizard predictors);
-   - simulation-based evaluation (GIB/NeuralPlay rollouts).
-2. **Bid selection.**
-   - Threshold on P(success) (Kermit).
-   - Expected-utility comparison across bids (BIS, range-bidding simulator).
-   - Monte Carlo simulation of the auction (GIB).
-   - Learned policies, either imitation (Skat MLV) or RL (Wizard DQN, Bridge DRL).
-   - Score-state modifications on top (BIS end-game rules).
-3. **Card play.**
-   - Rule-based decision lists.
-   - Perfect-information search inside PIMC.
-   - PIMC corrections (αμ, RecPIMC).
-   - MCTS/ISMCTS.
-   - Learned policies (DQN/PPO), and transformer planning (GO-MCTS).
-   - The strongest documented Skat and Bridge players use PIMC-family search.
-4. **Reasoning under uncertainty.**
-   - Uniform sampling with hard constraints (voids).
-   - Table-based or Bayesian weighting from bids.
-   - Policy-based inference.
-   - MCMC history generation.
-   - Implicit inference inside learned models (LSTM/transformer).
-   - Equilibrium methods (CFR family) in principle, but not at trick-taking scale.
-5. **Exact match.** See the section above. The most directly reusable published mechanisms are the distribution-plus-expected-score bidding rule, BIS's suit-independent zero-trick tables and logistic success curves, and scoring-faithful leaf values in Monte Carlo play.
-
----
-
-## Summary Comparison Table
-
-Cost figures are the published numbers where available; otherwise they are relative judgements. "Exact-bid suitability" is my assessment.
-
-| Approach | Phase(s) | Compute per decision | Training cost | Published accuracy/strength evidence | Implementation complexity | Exact-bid suitability | Objectives (a/b/c) |
-|---|---|---|---|---|---|---|---|
-| 1. Point/trick counts (HCP, LTC, Parlett rules) | Eval, bid | Negligible | None | Book Spades bidder lost about 2/3 of games to BIS | Low | Low (no distribution) | a: weak; b, c: none |
-| 2. Learned static evaluator (Kermit GLM, BIS logistic, neural DDBP) | Eval, bid, premium | Microseconds; Kermit scores up to 92,862 leaves in a fraction of a second | Moderate (logs or simulations) | Kermit bidding beat other bidders; DDBP net within 1 trick in about 80% of deals (2004), exact in 53.11% of 100,000 suit deals (TNN 2009) | Medium | High if trained as P(k) | a: strong; b, c: with extra heads/inputs |
-| 3. Rule-based play (SRP, NeuralPlay L3) | Play | Negligible | None (hand-tuning) | SRP won 54% vs recreational humans | Medium–high (labour) | Medium (want/avoid logic) | a: ok; b: hand-coded; c: hand-coded |
-| 4. Perfect-info solvers (DDS, partition search, max^n/paranoid) | Subroutine | Milliseconds per world for small decks (Ninety-Nine: tiny, my estimate) | None | Exact under open cards; paranoid ≥ max^n in Hearts, equal in Spades | Medium | High if leaves use exact scoring | All, as leaf utility |
-| 5. PIMC / determinization (GIB, Kermit, NeuralPlay L4–6) | Play, also bid | Samples × solver (GIB: 50–500 deals) | None | State of the art in Bridge/Skat play | Medium | High (scoring-faithful leaves) | All |
-| 6. Inference (constraints, tables, policy-based, MCMC) | Feeds 5/7/8 | Adds per-sample weighting | Low–moderate (opponent model) | PI "vastly improves" inference and Kermit's play | Medium | High (discards reveal bids) | All |
-| 7. αμ / RecPIMC / EPIMC | Play | High (RecPIMC about 20× PIMC) | None | αμ beats PIMC in Bridge; RecPIMC "considerably better than PIMC" in Skat | High | High for (a); needs generalising for (b, c) | a: native; b, c: extension |
-| 8. MCTS / ISMCTS | Play (bid weak) | Iterations × rollout | None | Par-human Doppelkopf; Spades UCT beats rules only late in the deal under 3 s | Medium | High (any reward) | All |
-| 9. CFR / OOS / Deep CFR / ReBeL | Subgames, premium | Very high | Very high | Guarantees only for 2-player zero-sum; judged infeasible for early Skat play | Very high | Unproven | Theoretical fit for 1-vs-coalition premium play |
-| 10. Supervised imitation | Bid, play, opponent model | Low (network inference) | High (needs logs) | Skat MLV bidding competitive with Kermit; 67.8% Spades move prediction | Medium | Medium | Mirrors the humans in the data |
-| 11. Deep RL / self-play (DQN, PPO, DMC, TD) | Bid, play | Low after training | High (GPU-days; DouZero: 4 GPUs, days) | Wizard DQN 80% game wins vs rule-based; bid accuracy 66–87% | High | High for play; RL bidding prone to collapse | b, c native via reward |
-| 12. GO-MCTS (transformer observation planning) | Play (+ implicit inference) | High | Very high | Promising in Hearts/Skat/The Crew | Very high | Unproven | All, as return |
-| 13. Opponent modelling (soft/prob-max^n, adaptive thresholds) | Bid, play | Low–moderate | Online | Adaptive Skat bot +57 points vs Kermit in one setting | Medium | Medium–high | Mainly b |
-| 14. Score-state / win-probability layers | Bid, premium, play | Negligible (lookup) | Moderate (game simulations) | BIS end-game rules: 52% vs no end-game rules, with fewer points | Low–medium | Neutral | c (essential) |
+- **Treat bidding and card play as separate problems with separate methods.** That is the most consistent lesson across Bridge, Skat, Spades and Wizard.
+  - In every strong system, bidding comes from an evaluation of the hand's trick or win probability: learned tables (Kermit), Monte Carlo plus calibration (BIS), networks plus simulation (Ben, GIB), or a supervised trick predictor (Wizard).
+  - Card play comes from sampling plus search. MCTS-style bidding failed in the deployed Spades engine, and pure RL bidding collapsed in a Wizard implementation.
+- **For exact-bid games, predict a distribution over trick counts, then choose the bid.** The lesson from the REINFORCE "bidding collapse" fix and from BIS's expected-value rule: predict P(k tricks) for each k, then pick the bid that maximizes expected score given seat position and earlier bids (or, with the hook rule, the allowed bids). Don't learn the bid as a raw action.
+- **Make card play maximize the round score, not tricks.** Use PIMC or ISMCTS whose leaf payoff is each player's exact-bid score, use max^n-style payoff vectors, and weight the sampled worlds by inference from bids and earlier plays. Kermit's gains from inference (996 vs 779 points per series) are the clearest measured payoff of any single component.
+- **Expect to need human data or careful opponent modelling to beat humans.** Every bot with positive human results drew on human data, either to calibrate (Kermit, BIS, Ben) or to model opponents. The one pure self-play agent tested on humans was exploited after a few games.
 
 ## Caveats
 
-- **Ninety-Nine-specific evidence is essentially nil.**
-  - No paper, thesis, open-source bot or published AI analysis of Parlett's Ninety-Nine was found.
-  - Board Game Arena's "99 (trick taking game)" page lists a human-vs-human implementation by QuasarDuke, "available since Dec 1st 2020", with 11,135 games played; bots are not documented.
-  - Parlett links an iPhone version (sistalabs) whose AI, if any, is undocumented.
-  - Searches for "Ninety-Nine" bots mostly return the unrelated addition game "99".
-  - Every applicability statement above is my inference, labelled where not obvious.
-- **Rule differences.** Parlett's published scoring and trump rules match the user's ruleset closely, but the first version (1974, in Games & Puzzles magazine; invented 1967) "included a Joker to randomly determine a trump suit". Parlett's strategy notes partly assume the joker-free version.
-- **Evaluation quality varies.** Wizard, meRLin, Oh Hell hobby repos and the NeuralPlay claims are self-reported against their own baselines. Commercial claims (NeuralPlay "our tests show", Callbreak apps) give no numbers. The Wizard DQN paper is peer-reviewed (CoG 2022), but its rule-based opponents are the authors' own.
-- **Some cited facts come from secondary descriptions.** The Backhus et al. (2013) method is known here only through the CoG 2022 paper's related-work section. The wizard-rl details come from the repository summary, not its code.
-- **Unspecified by the user:** target opponents (humans vs bots), hardware, and the per-move latency budget. Per the user's instruction, costs are reported but not judged against any platform constraint.
+- **Popularity data is weak for folk games.** Oh Hell has no sales channel. The BGA counters are undated live figures, and the monthly lists are one blogger's compilation. Wizard's "3 million" and Grandpa Beck's "two million games" are publisher marketing claims.
+- **NooK's result is real but narrow, and was organized by its developer.** It covered declarer play only, with no bidding or defence, and humans and NooK were compared on the same deals rather than playing each other. No peer-reviewed NooK system paper was verified.
+- **Kermit's human evidence comes mostly from its authors, plus one small outside test.** Their conclusion of "roughly expert level" rests on server averages with large standard deviations (for example ±101 points over 408 hands against Ron Link). The same paper reports that German expert Dr. Rainer Gößl (skatfox.com) averaged 751 to Kermit's 1218 over 49 games, which the authors call "not being statistically significant by itself."
+- **No exact-bid bot has a controlled human evaluation.** Every human-vs-bot claim for Oh Hell, Wizard or Skull King found here is anecdotal or qualitative. Developer and README claims (NeuralPlay's "strong AI," wizard-rl's scores, PANES) are not independently verified.
+- **The max^n vs paranoid results in Hearts conflict across Sturtevant's own publications**, as noted in approach 6.
+- **Search coverage:** I could not open some sources in full (the full Backhus paper, the GO-MCTS results tables, the meRLin report). Details from them come from abstracts, snippets and secondary citations.

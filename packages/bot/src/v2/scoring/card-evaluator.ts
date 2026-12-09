@@ -15,13 +15,8 @@
  */
 import type { Card, Suit, PlayerId } from "@ninety-nine/types";
 import { cardKey, rankIndex } from "@ninety-nine/game-engine";
-import type { ScoringContext, Profile, Assignment } from "./types.js";
-import {
-  ENTRY_BASE, ENTRY_PER_WINNER, ENTRY_MAX,
-  RUFF_CHANCES, RUFF_SUIT_NORM, RUFF_SUCCESS,
-  GUARANTEED_WIN_T, GUARANTEED_LOSS_T,
-} from "./constants.js";
-import { poissonBinomialDP, suitOut, pWin, want } from "./primitives.js";
+import type { ScoringContext, Profile, Assignment, ScoringConstants } from "./types.js";
+import { poissonBinomialDP, suitOut, pWin } from "./primitives.js";
 import type { PWinResult } from "./primitives.js";
 
 /**
@@ -48,6 +43,7 @@ export function computePTry(
   profile: Profile,
   cache: Map<string, number>,
   knownVoids: Map<PlayerId, Set<Suit>>,
+  constants: ScoringConstants,
 ): Map<string, number> {
   const qt = buildQVec(ctx, profile, "try");
   const result = new Map<string, number>();
@@ -60,7 +56,7 @@ export function computePTry(
   for (const [, cards] of bySuit) {
     for (let a = 0; a < cards.length; a++) {
       const c = cards[a];
-      quick.set(cardKey(c), pWin(ctx, c, a, qt, cache, knownVoids).win);
+      quick.set(cardKey(c), pWin(ctx, c, a, qt, cache, knownVoids, constants).win);
     }
   }
 
@@ -70,9 +66,9 @@ export function computePTry(
     for (const [suit, cards] of bySuit) {
       if (suit === ctx.trump) continue;
       const len = cards.length;
-      const ruffIdx = Math.min(len, RUFF_CHANCES.length - 1);
+      const ruffIdx = Math.min(len, constants.ruffChances.length - 1);
       const outCount = suitOut(ctx, suit).length;
-      E += RUFF_CHANCES[ruffIdx] * Math.min(1, outCount / RUFF_SUIT_NORM);
+      E += constants.ruffChances[ruffIdx] * Math.min(1, outCount / constants.ruffSuitNorm);
     }
   }
 
@@ -86,7 +82,7 @@ export function computePTry(
       if (s === suit) continue;
       for (const c of cs) otherQuickSum += quick.get(cardKey(c))!;
     }
-    const entry = Math.min(ENTRY_MAX, ENTRY_BASE + ENTRY_PER_WINNER * otherQuickSum);
+    const entry = Math.min(constants.entryMax, constants.entryBase + constants.entryPerWinner * otherQuickSum);
 
     let free = 0;
     for (let idx = 0; idx < n; idx++) {
@@ -98,7 +94,7 @@ export function computePTry(
       // where cost = max(0, t - free) (rounds I don't win cost an entry)
       let bestLed = 0;
       for (let t = a; t <= a + b; t++) {
-        const w = pWin(ctx, c, t, qt, cache, knownVoids).win;
+        const w = pWin(ctx, c, t, qt, cache, knownVoids, constants).win;
         const cost = Math.max(0, t - free);
         bestLed = Math.max(bestLed, w * Math.pow(entry, cost));
       }
@@ -107,7 +103,7 @@ export function computePTry(
       let ruff = 0;
       if (suit === ctx.trump) {
         const iLow = n - 1 - idx; // 0 for my lowest trump
-        ruff = Math.max(0, Math.min(1, E - iLow)) * RUFF_SUCCESS;
+        ruff = Math.max(0, Math.min(1, E - iLow)) * constants.ruffSuccess;
       }
 
       const pTry = Math.max(bestLed, ruff);
@@ -148,6 +144,7 @@ export function computePForced(
   pTryMap: Map<string, number>,
   cache: Map<string, number>,
   knownVoids: Map<PlayerId, Set<Suit>>,
+  constants: ScoringConstants,
 ): Map<string, number> {
   const ql = buildQVec(ctx, profile, "lose");
   const result = new Map<string, number>();
@@ -172,7 +169,7 @@ export function computePForced(
       //   second term: both opponents void, only forced if stuck on lead
       let minBase = Infinity;
       for (let t = a; t <= a + b; t++) {
-        const w: PWinResult = pWin(ctx, c, t, ql, cache, knownVoids);
+        const w: PWinResult = pWin(ctx, c, t, ql, cache, knownVoids, constants);
         const forced = (w.win - w.dry) + w.dry * ep;
         minBase = Math.min(minBase, forced);
       }
@@ -290,9 +287,10 @@ export function classifyCard(
   pTryVal: number,
   pForcedVal: number,
   isWinner: boolean,
+  constants: ScoringConstants,
 ): "guaranteed_win" | "planned_win" | "planned_loss" | "guaranteed_loss" {
-  if (pForcedVal >= GUARANTEED_WIN_T) return "guaranteed_win";
-  if (pTryVal <= GUARANTEED_LOSS_T) return "guaranteed_loss";
+  if (pForcedVal >= constants.guaranteedWinT) return "guaranteed_win";
+  if (pTryVal <= constants.guaranteedLossT) return "guaranteed_loss";
   return isWinner ? "planned_win" : "planned_loss";
 }
 

@@ -1,12 +1,13 @@
 import { Worker } from "node:worker_threads";
-import type { BotDecisionV2, BotConfigV2 } from "@ninety-nine/bot";
+import type { BotDecisionV2 } from "@ninety-nine/bot";
 import type { GameState, PlayerId } from "@ninety-nine/types";
+import type { SeatConfig } from "./types.js";
 
 interface BidTask {
   taskId: number;
   state: GameState;
   playerId: PlayerId;
-  botConfig: BotConfigV2;
+  seatConfig: SeatConfig;
 }
 
 interface PendingCallbacks {
@@ -63,10 +64,10 @@ export class BidWorkerPool {
   computeBid(
     state: GameState,
     playerId: PlayerId,
-    botConfig: BotConfigV2,
+    seatConfig: SeatConfig,
   ): Promise<BotDecisionV2> {
     const taskId = this.nextTaskId++;
-    const task: BidTask = { taskId, state, playerId, botConfig };
+    const task: BidTask = { taskId, state, playerId, seatConfig };
 
     return new Promise<BotDecisionV2>((resolve, reject) => {
       this.pending.set(taskId, { resolve, reject });

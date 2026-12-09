@@ -1,4 +1,4 @@
-import type { PlayerInfo, PlayerId } from "@ninety-nine/types";
+import type { PlayerInfo, PlayerId, PlayerView } from "@ninety-nine/types";
 import { PLAYER_COUNT } from "@ninety-nine/types";
 import {
   createGame,
@@ -10,10 +10,11 @@ import {
   getNextPremiumBidder,
   seededRng,
 } from "@ninety-nine/game-engine";
-import { chooseActionV2 } from "@ninety-nine/bot";
-import type { BotDecisionV2 } from "@ninety-nine/bot";
+import { chooseActionV2, chooseActionRandom, DEFAULT_V2_CONFIG } from "@ninety-nine/bot";
+import type { BotDecisionV2, BotConfigV2 } from "@ninety-nine/bot";
 import type {
   SimulationConfig,
+  SeatConfig,
   SimulationResult,
   GameTrace,
   RoundTrace,
@@ -41,6 +42,18 @@ function playerIndex(playerId: PlayerId): number {
   const idx = PLAYER_IDS.indexOf(playerId);
   if (idx === -1) throw new Error(`Unknown player: ${playerId}`);
   return idx;
+}
+
+/** Builds a full BotConfigV2 from a SeatConfig's partial overrides. */
+function resolveBotConfig(seat: SeatConfig): BotConfigV2 {
+  if (!seat.botConfig) return DEFAULT_V2_CONFIG;
+  return { ...DEFAULT_V2_CONFIG, ...seat.botConfig };
+}
+
+/** Dispatches to the right bot based on seat type. */
+function chooseBotAction(view: PlayerView, seat: SeatConfig): BotDecisionV2 {
+  if (seat.type === "random") return chooseActionRandom(view);
+  return chooseActionV2(view, resolveBotConfig(seat));
 }
 
 /**
@@ -81,7 +94,7 @@ export async function runGame(
             .computeBid(
               preBidState,
               p.playerId,
-              config.botConfigs[playerIndex(p.playerId)],
+              config.seats[playerIndex(p.playerId)],
             )
             .then((decision) => ({ playerId: p.playerId, decision })),
         );
@@ -90,10 +103,8 @@ export async function runGame(
         // Sequential fallback (concurrency=1)
         bidResults = playersNeedingBids.map((p) => {
           const view = toPlayerView(preBidState, p.playerId);
-          const decision = chooseActionV2(
-            view,
-            config.botConfigs[playerIndex(p.playerId)],
-          );
+          const seat = config.seats[playerIndex(p.playerId)];
+          const decision = chooseBotAction(view, seat);
           return { playerId: p.playerId, decision };
         });
       }
@@ -120,10 +131,8 @@ export async function runGame(
       if (!nextBidder) break;
 
       const view = toPlayerView(state, nextBidder);
-      const decision = chooseActionV2(
-        view,
-        config.botConfigs[playerIndex(nextBidder)],
-      );
+      const seat = config.seats[playerIndex(nextBidder)];
+      const decision = chooseBotAction(view, seat);
 
       decisions.push({
         gameId,
@@ -148,10 +157,8 @@ export async function runGame(
       const trickNumber = round.completedTricks.length + 1;
 
       const view = toPlayerView(state, playerId);
-      const decision = chooseActionV2(
-        view,
-        config.botConfigs[playerIndex(playerId)],
-      );
+      const seat = config.seats[playerIndex(playerId)];
+      const decision = chooseBotAction(view, seat);
 
       decisions.push({
         gameId,

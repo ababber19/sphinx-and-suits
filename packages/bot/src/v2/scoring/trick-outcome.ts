@@ -16,7 +16,7 @@
  */
 import type { Card, Suit, PlayerId, TrickCard } from "@ninety-nine/types";
 import { cardKey, rankIndex, getTrickWinner } from "@ninety-nine/game-engine";
-import type { ScoringContext } from "./types.js";
+import type { ScoringContext, ScoringConstants } from "./types.js";
 import { suitOut, pWin as pWinPrimitive, want, voidThen, hasTrump } from "./primitives.js";
 
 /**
@@ -71,6 +71,7 @@ export function beatBy(
   q: number,
   cache: Map<string, number>,
   knownVoids: Map<PlayerId, Set<Suit>>,
+  constants: ScoringConstants,
 ): number {
   if (cur.suit === ledSuit) {
     const hi = suitOut(ctx, ledSuit).filter((c) => rankIndex(c.rank) < rankIndex(cur.rank));
@@ -83,7 +84,7 @@ export function beatBy(
 
     let notRank = 1;
     for (const u of hi) {
-      const w = want(ctx, X, u, q);
+      const w = want(ctx, X, u, q, constants);
       const play = w + (1 - w) * noLow;
       notRank *= 1 - (ctx.p.get(X)!.get(cardKey(u)) ?? 0) * play;
     }
@@ -102,7 +103,7 @@ export function beatBy(
     );
     let notOver = 1;
     for (const u of trumpAbove) {
-      notOver *= 1 - (ctx.p.get(X)!.get(cardKey(u)) ?? 0) * want(ctx, X, u, q);
+      notOver *= 1 - (ctx.p.get(X)!.get(cardKey(u)) ?? 0) * want(ctx, X, u, q, constants);
     }
     return voidThen(ctx, X, ledSuit, 0, cache, knownVoids) * (1 - notOver);
   }
@@ -140,6 +141,7 @@ export function estimateTrickOutcome(
   qv: Map<PlayerId, number>,
   cache: Map<string, number>,
   knownVoids: Map<PlayerId, Set<Suit>>,
+  constants: ScoringConstants,
 ): TrickOutcomeResult {
   if (currentTrick.length === 2) {
     // Third to play: deterministic
@@ -160,7 +162,7 @@ export function estimateTrickOutcome(
     const thirdPlayer = ctx.opps.find((o) => o !== lead.playerId)!;
 
     if (cardBeats(lead.card, card, ledSuit, ctx.trump)) {
-      const b = beatBy(ctx, thirdPlayer, card, ledSuit, qv.get(thirdPlayer)!, cache, knownVoids);
+      const b = beatBy(ctx, thirdPlayer, card, ledSuit, qv.get(thirdPlayer)!, cache, knownVoids, constants);
       return { pWin: 1 - b };
     } else {
       return { pWin: 0 };
@@ -168,6 +170,6 @@ export function estimateTrickOutcome(
   }
 
   // Leading: 0 cards on table
-  const result = pWinPrimitive(ctx, card, 0, qv, cache, knownVoids);
+  const result = pWinPrimitive(ctx, card, 0, qv, cache, knownVoids, constants);
   return { pWin: result.win };
 }

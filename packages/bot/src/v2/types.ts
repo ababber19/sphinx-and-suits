@@ -1,5 +1,6 @@
 import type { Card, BidValue, PlayerAction } from "@ninety-nine/types";
 import type { BotObservation } from "../types.js";
+import type { ScoringConstants } from "./scoring/types.js";
 
 /** Win-probability label for a card in the bot's hand. */
 // NOTE: I don't think cardClassification will be needed, and should be removed. 
@@ -58,7 +59,6 @@ export interface BotDecisionV2 {
 }
 
 /** Tunable parameters that control v2 bot decisions. */
-// NOTE: This will likely need more parameters as we go forward.
 export interface BotConfigV2 {
   /** Blocking weight when an opponent has declared (default 0.5). */
   declareW2: number;
@@ -74,6 +74,10 @@ export interface BotConfigV2 {
   useDualProbability: boolean;
   /** true = switch to DECLARED/REVEALED profile when bot holds premium; false = always NEUTRAL. */
   useProfileSwitch: boolean;
+  /** true = when bid is exactly met, bypass Vlose and pick the highest-ranked likely loser. */
+  useHighestLoserPostBid: boolean;
+  /** Override scoring constants. Partial — unset fields use defaults. */
+  scoringConstants?: Partial<ScoringConstants>;
 }
 
 /** Starting config values — tuned experimentally from here. */
@@ -85,4 +89,5 @@ export const DEFAULT_V2_CONFIG: BotConfigV2 = {
   revealConfidenceThreshold: 0.90,
   useDualProbability: true,
   useProfileSwitch: true,
+  useHighestLoserPostBid: false,
 };

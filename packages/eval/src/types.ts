@@ -2,6 +2,14 @@ import type { GameConfig, PlayerId } from "@ninety-nine/types";
 import type { BotConfigV2, BotDecisionV2 } from "@ninety-nine/bot";
 import type { RoundResult } from "@ninety-nine/types";
 
+/** Per-seat bot configuration for the eval. */
+export interface SeatConfig {
+  /** Which bot implementation to use. */
+  type: "random" | "v2";
+  /** Partial BotConfigV2 overrides (v2 only). Merged onto DEFAULT_V2_CONFIG. */
+  botConfig?: Partial<BotConfigV2>;
+}
+
 /** Full configuration for a simulation run. Every field has a CLI default; see cli.ts. */
 export interface SimulationConfig {
   /** Number of games to simulate. */
@@ -9,7 +17,7 @@ export interface SimulationConfig {
   /** Game rules: mode (firstTo100 or roundBased), variants, player count. */
   gameConfig: GameConfig;
   /** Bot configuration per seat, indexed by player position (0, 1, 2). */
-  botConfigs: [BotConfigV2, BotConfigV2, BotConfigV2];
+  seats: [SeatConfig, SeatConfig, SeatConfig];
   /** RNG seed for reproducibility. null = non-deterministic (seed derived from Date.now). */
   seed: number | null;
   /** Number of parallel workers. Reserved for future use — currently single-threaded. */

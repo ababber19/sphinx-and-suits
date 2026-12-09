@@ -358,8 +358,8 @@ function writeConfigManifest(
     durationMs,
     gameCount: result.config.gameCount,
     gameConfig: result.config.gameConfig,
-    botConfigs: Object.fromEntries(
-      PLAYER_IDS.map((id, i) => [id, result.config.botConfigs[i]]),
+    seats: Object.fromEntries(
+      PLAYER_IDS.map((id, i) => [id, result.config.seats[i]]),
     ),
     seed: result.config.seed,
     concurrency: result.config.concurrency,

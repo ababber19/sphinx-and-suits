@@ -1,5 +1,5 @@
 import type { Rank } from "@ninety-nine/types";
-import type { Profile } from "./types.js";
+import type { Profile, ScoringConstants } from "./types.js";
 
 export const RANK_DISCARD_BIAS: Readonly<Record<Rank, number>> = {
   A: 0.70,
@@ -58,3 +58,33 @@ export const REVEALED: Profile = {
   endplay: 0.80,
   underplayRate: 0.05,
 };
+
+export const DEFAULT_SCORING_CONSTANTS: ScoringConstants = {
+  rankDiscardBias: RANK_DISCARD_BIAS,
+  qMin: Q_MIN,
+  qMax: Q_MAX,
+  qUnknownMin: Q_UNKNOWN_MIN,
+  qUnknownMax: Q_UNKNOWN_MAX,
+  qBust: Q_BUST,
+  honourBoost: HONOUR_BOOST,
+  wantMax: WANT_MAX,
+  entryBase: ENTRY_BASE,
+  entryPerWinner: ENTRY_PER_WINNER,
+  entryMax: ENTRY_MAX,
+  ruffChances: RUFF_CHANCES,
+  ruffSuitNorm: RUFF_SUIT_NORM,
+  ruffSuccess: RUFF_SUCCESS,
+  guaranteedWinT: GUARANTEED_WIN_T,
+  guaranteedLossT: GUARANTEED_LOSS_T,
+  declareSamples: DECLARE_SAMPLES,
+  weightFloor: WEIGHT_FLOOR,
+  deadBidThreshold: DEAD_BID_THRESHOLD,
+  neutral: NEUTRAL,
+  declared: DECLARED,
+  revealed: REVEALED,
+};
+
+export function resolveConstants(overrides?: Partial<ScoringConstants>): ScoringConstants {
+  if (!overrides) return DEFAULT_SCORING_CONSTANTS;
+  return { ...DEFAULT_SCORING_CONSTANTS, ...overrides };
+}

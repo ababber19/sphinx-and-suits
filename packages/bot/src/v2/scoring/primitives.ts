@@ -14,8 +14,7 @@
  */
 import type { Card, Suit, PlayerId } from "@ninety-nine/types";
 import { cardKey, rankIndex } from "@ninety-nine/game-engine";
-import type { ScoringContext } from "./types.js";
-import { HONOUR_BOOST, WANT_MAX } from "./constants.js";
+import type { ScoringContext, ScoringConstants } from "./types.js";
 
 /**
  * Computes P[exactly k successes] for k = 0..n, given n independent events
@@ -192,12 +191,12 @@ export function hasTrump(ctx: ScoringContext, X: PlayerId): number {
  * @param card - The card X might play
  * @param q - X's trick desire (probability they want to win)
  */
-export function want(ctx: ScoringContext, X: PlayerId, card: Card, q: number): number {
+export function want(ctx: ScoringContext, X: PlayerId, card: Card, q: number, constants: ScoringConstants): number {
   const higher = suitOut(ctx, card.suit).filter((c) => {
     return rankAbove(c, card);
   });
   const k = higher.length;
-  return Math.min(WANT_MAX, q * (1 + HONOUR_BOOST / (1 + k)));
+  return Math.min(constants.wantMax, q * (1 + constants.honourBoost / (1 + k)));
 }
 
 /** Result of {@link pWin}: probability the card wins, and the "dry" portion. */
@@ -235,6 +234,7 @@ export function pWin(
   qv: Map<PlayerId, number>,
   cache: Map<string, number>,
   knownVoids: Map<PlayerId, Set<Suit>>,
+  constants: ScoringConstants,
 ): PWinResult {
   const s = card.suit;
   const cardsInSuit = suitOut(ctx, s);
@@ -256,7 +256,7 @@ export function pWin(
   for (const u of higher) {
     let beta = 0;
     for (const X of ctx.opps) {
-      const w = want(ctx, X, u, qv.get(X)!);
+      const w = want(ctx, X, u, qv.get(X)!, constants);
       const play = w + (1 - w) * noLower.get(X)!;
       beta += (ctx.p.get(X)!.get(cardKey(u)) ?? 0) * stay(ctx, X, u, t, cache) * play;
     }

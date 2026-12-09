@@ -15,8 +15,7 @@ import { TRICKS_PER_ROUND } from "@ninety-nine/types";
 import { cardKey, calculateBidValue } from "@ninety-nine/game-engine";
 import type { BotObservation } from "../types.js";
 import type { BotConfigV2, Plan, PlanCard, ScoredMove } from "./types.js";
-import type { Profile } from "./scoring/types.js";
-import { NEUTRAL, DECLARED, REVEALED } from "./scoring/constants.js";
+import type { Profile, ScoringConstants } from "./scoring/types.js";
 import { buildScoringContext } from "./scoring/context.js";
 import { computePTry, computePForced, assignWinnersLosers, classifyCard } from "./scoring/card-evaluator.js";
 import { estimateTrickOutcome } from "./scoring/trick-outcome.js";
@@ -43,18 +42,20 @@ import { estimateTrickOutcome } from "./scoring/trick-outcome.js";
 export function scoreHand(
   observation: BotObservation,
   config: BotConfigV2,
-  profile: Profile = NEUTRAL,
+  profile: Profile | undefined,
+  sc: ScoringConstants,
 ): { score: number; plan: Plan } {
   const { myHand, myBidCards, myBid, myTricksWon, tricksRemaining, knownVoids } = observation;
+  const prof = profile ?? sc.neutral;
 
   const bid = myBid ?? calculateBidValue(myBidCards!);
   const need = bid - myTricksWon;
 
-  const ctx = buildScoringContext(observation);
+  const ctx = buildScoringContext(observation, sc);
   const cache = new Map<string, number>();
 
-  const pTry = computePTry(myHand, ctx, profile, cache, knownVoids);
-  const pForced = computePForced(myHand, ctx, profile, pTry, cache, knownVoids);
+  const pTry = computePTry(myHand, ctx, prof, cache, knownVoids, sc);
+  const pForced = computePForced(myHand, ctx, prof, pTry, cache, knownVoids, sc);
 
   const cardKeys = myHand.map(cardKey);
   const { pMatch, winners } = assignWinnersLosers(
@@ -71,7 +72,7 @@ export function scoreHand(
       pTry: tryVal,
       pForced: forcedVal,
       pWin: isWinner ? tryVal : forcedVal,
-      classification: classifyCard(tryVal, forcedVal, isWinner),
+      classification: classifyCard(tryVal, forcedVal, isWinner, sc),
     };
   });
 
@@ -118,6 +119,7 @@ export function scoreMove(
   card: Card,
   observation: BotObservation,
   config: BotConfigV2,
+  sc: ScoringConstants,
 ): { scoredMove: ScoredMove; plan: Plan } {
   const { myPlayerId, myHand, myBidCards, myBid, myTricksWon,
     tricksRemaining, currentTrick, knownVoids, cardsPlayed,
@@ -127,13 +129,13 @@ export function scoreMove(
   const need = bid - myTricksWon;
 
   // Step 1: determine profile
-  let profile: Profile = NEUTRAL;
+  let profile: Profile = sc.neutral;
   if (config.useProfileSwitch && premiumBid.holder === myPlayerId) {
-    profile = premiumBid.type === "declare" ? DECLARED : REVEALED;
+    profile = premiumBid.type === "declare" ? sc.declared : sc.revealed;
   }
 
   // Step 2: build ctxNow (card still in hand) and ctxNext (card removed)
-  const ctxNow = buildScoringContext(observation);
+  const ctxNow = buildScoringContext(observation, sc);
   const cacheNow = new Map<string, number>();
 
   const rest = myHand.filter((c) => cardKey(c) !== cardKey(card));
@@ -145,12 +147,12 @@ export function scoreMove(
     myHand: rest,
     cardsPlayed: nextCardsPlayed,
   };
-  const ctxNext = buildScoringContext(observationNext);
+  const ctxNext = buildScoringContext(observationNext, sc);
   const cacheNext = new Map<string, number>();
 
   // Step 3: pTry, pForced for remaining cards from ctxNext
-  const pTry = computePTry(rest, ctxNext, profile, cacheNext, knownVoids);
-  const pForced = computePForced(rest, ctxNext, profile, pTry, cacheNext, knownVoids);
+  const pTry = computePTry(rest, ctxNext, profile, cacheNext, knownVoids, sc);
+  const pForced = computePForced(rest, ctxNext, profile, pTry, cacheNext, knownVoids, sc);
 
   // Step 4: Vwin (I win this trick) and Vlose (I lose this trick)
   const restKeys = rest.map(cardKey);
@@ -165,7 +167,7 @@ export function scoreMove(
 
   // Step 5: compute qv and pNow
   let qv = ctxNow.q;
-  if (profile !== NEUTRAL) {
+  if (profile !== sc.neutral) {
     const override = Vwin >= Vlose ? profile.qTry : profile.qLose;
     if (override !== null) {
       qv = new Map<PlayerId, number>();
@@ -174,7 +176,7 @@ export function scoreMove(
   }
 
   const { pWin: pNow } = estimateTrickOutcome(
-    card, currentTrick, myPlayerId, ctxNow, qv, cacheNow, knownVoids,
+    card, currentTrick, myPlayerId, ctxNow, qv, cacheNow, knownVoids, sc,
   );
 
   // Step 6: pMatchBid
@@ -199,7 +201,7 @@ export function scoreMove(
       pTry: tryVal,
       pForced: forcedVal,
       pWin: isWinner ? tryVal : forcedVal,
-      classification: classifyCard(tryVal, forcedVal, isWinner),
+      classification: classifyCard(tryVal, forcedVal, isWinner, sc),
     };
   });
 

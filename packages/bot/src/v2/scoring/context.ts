@@ -11,8 +11,7 @@ import type { Card, Suit, PlayerId } from "@ninety-nine/types";
 import { SUIT_BID_VALUES } from "@ninety-nine/types";
 import { DECK, cardKey } from "@ninety-nine/game-engine";
 import type { BotObservation } from "../../types.js";
-import type { ScoringContext } from "./types.js";
-import { RANK_DISCARD_BIAS, Q_MIN, Q_MAX, Q_UNKNOWN_MIN, Q_UNKNOWN_MAX, Q_BUST } from "./constants.js";
+import type { ScoringContext, ScoringConstants } from "./types.js";
 
 /**
  * Precomputed suit discard bias table, indexed by bid total (0–9) then suit
@@ -107,7 +106,7 @@ export function suitDiscardBias(suit: Suit, priorBid: number): number {
  * @param observation - The bot's current view of the game state
  * @returns A {@link ScoringContext} used by all downstream scoring functions
  */
-export function buildScoringContext(observation: BotObservation): ScoringContext {
+export function buildScoringContext(observation: BotObservation, constants: ScoringConstants): ScoringContext {
   const { myPlayerId, myHand, myBidCards, trump, cardsPlayed, cardsRemaining,
     knownVoids, opponentBids, opponentRevealedHands, opponentBidCards,
     myTricksWon, tricksRemaining } = observation;
@@ -177,7 +176,7 @@ export function buildScoringContext(observation: BotObservation): ScoringContext
   let biasSum = 0;
   for (const u of out) {
     if (knownHandKeys.has(cardKey(u))) continue;
-    biasSum += suitDiscardBias(u.suit, priorBid) * RANK_DISCARD_BIAS[u.rank];
+    biasSum += suitDiscardBias(u.suit, priorBid) * constants.rankDiscardBias[u.rank];
   }
 
   const p = new Map<PlayerId, Map<string, number>>();
@@ -215,7 +214,7 @@ export function buildScoringContext(observation: BotObservation): ScoringContext
       }
     }
 
-    const bias = suitDiscardBias(u.suit, priorBid) * RANK_DISCARD_BIAS[u.rank];
+    const bias = suitDiscardBias(u.suit, priorBid) * constants.rankDiscardBias[u.rank];
     const wD = biasSum > 0 ? (nDead * bias) / biasSum : 0;
 
     const tot = (w.get(opps[0])!) + (w.get(opps[1])!) + wD;
@@ -287,7 +286,7 @@ export function buildScoringContext(observation: BotObservation): ScoringContext
   }
 
   // --- Compute opponent trick desire q[X] ---
-  const q = computeTrickDesire(opps, observation);
+  const q = computeTrickDesire(opps, observation, constants);
 
   return { hand: myHand, opps, trump, out, p, pDead, q };
 }
@@ -309,6 +308,7 @@ export function buildScoringContext(observation: BotObservation): ScoringContext
 function computeTrickDesire(
   opps: [PlayerId, PlayerId],
   observation: BotObservation,
+  constants: ScoringConstants,
 ): Map<PlayerId, number> {
   const { opponentBids, tricksRemaining, tricksWonBy, myTricksWon } = observation;
   const myBid = observation.myBid ?? 3;
@@ -323,14 +323,14 @@ function computeTrickDesire(
     if (info !== null) {
       const need = info.bid - info.tricksWon;
       if (need < 0 || need > R) {
-        q.set(X, Q_BUST);
+        q.set(X, constants.qBust);
       } else {
-        q.set(X, Math.min(Q_MAX, Math.max(Q_MIN, need / R)));
+        q.set(X, Math.min(constants.qMax, Math.max(constants.qMin, need / R)));
       }
     } else {
       const won = tricksWonBy.get(X) ?? (9 - R - myTricksWon) / 2;
       const desire = R > 0 ? (priorBid - won) / R : 0;
-      q.set(X, Math.min(Q_UNKNOWN_MAX, Math.max(Q_UNKNOWN_MIN, desire)));
+      q.set(X, Math.min(constants.qUnknownMax, Math.max(constants.qUnknownMin, desire)));
     }
   }
 

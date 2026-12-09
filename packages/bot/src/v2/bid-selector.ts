@@ -2,12 +2,14 @@ import type { Card, BidValue } from "@ninety-nine/types";
 import { calculateBidValue } from "@ninety-nine/game-engine";
 import type { BotObservation } from "../types.js";
 import type { BotConfigV2, Plan } from "./types.js";
+import type { ScoringConstants } from "./scoring/types.js";
 import { scoreHand } from "./move-scorer.js";
 
 /** Evaluates all C(12,3) = 220 possible 3-card discards and picks the one with the highest score. */
 export function selectBidCardsV2(
   observation: BotObservation,
   config: BotConfigV2,
+  resolvedConstants: ScoringConstants,
 ): { bidCards: [Card, Card, Card]; plan: Plan } {
   const hand: Card[] = observation.myHand;
   let bestScore: number = -Infinity;
@@ -17,7 +19,7 @@ export function selectBidCardsV2(
   for (const [discards, remaining] of generateDiscards(hand)) {
     const bidValue: BidValue = calculateBidValue(discards);
     const hypothetical: BotObservation = { ...observation, myHand: remaining, myBid: bidValue, myBidCards: discards };
-    const { score, plan } = scoreHand(hypothetical, config);
+    const { score, plan } = scoreHand(hypothetical, config, undefined, resolvedConstants);
 
     if (score > bestScore) {
       bestScore = score;
